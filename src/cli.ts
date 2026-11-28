@@ -13,7 +13,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
-import { BUILDING_INTERIORS, ROOM_INFO, interiorOf, isRoomType, sceneIdFor } from "./shared/catalog.js";
+import { BUILDING_INTERIORS, RESERVED_INTERIOR_PARTS, ROOM_INFO, interiorOf, isRoomType, sceneIdFor } from "./shared/catalog.js";
 import { ROOM_TYPES, type RoomType } from "./shared/types.js";
 import { DEFAULT_SEEDS, generateInterior } from "./lib/generate.js";
 import { contactSheet, writeAll, type ExportPreset } from "./lib/export.js";
@@ -163,8 +163,17 @@ program
   .action(async (opts: { workspace?: string; out?: string }) => {
     const root = path.resolve(opts.workspace || opts.out || ".");
     await mkdir(root, { recursive: true });
+    const reserved = new Set<string>(RESERVED_INTERIOR_PARTS);
     for (const type of ROOM_TYPES) {
+      if (type === "grocery") {
+        console.log("  skip grocery (Easy Scene already ships shop_interior / prop_int_grocery)");
+        continue;
+      }
       const g = generateInterior({ type, seed: ROOM_INFO[type].seed });
+      if (reserved.has(g.doc.part) || (g.doc.counterPart && reserved.has(g.doc.counterPart))) {
+        console.log(`  skip ${g.doc.part} (reserved Easy Scene part)`);
+        continue;
+      }
       await writeAll(root, g, ["parts", "scene", "png"]);
       console.log(`  ${g.doc.part}  ${g.doc.id}`);
     }

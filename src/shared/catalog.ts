@@ -78,8 +78,8 @@ function entry(building: string, type: RoomType, extra?: Partial<BuildingInterio
  * Religious buildings (wat, mosque, shrine) are intentionally omitted.
  */
 export const BUILDING_INTERIORS: BuildingInterior[] = [
-  entry("prop_bld_shophouse_grocery", "grocery"),
-  entry("prop_bld_mini_mart", "grocery", { scene: "int_grocery", sign: "มินิมาร์ท" }),
+  entry("prop_bld_shophouse_grocery", "grocery", { scene: "shop_interior", part: "prop_int_grocery", counter: "prop_int_grocery_counter" }),
+  entry("prop_bld_mini_mart", "grocery", { scene: "shop_interior", part: "prop_int_grocery", counter: "prop_int_grocery_counter", sign: "มินิมาร์ท" }),
   entry("prop_bld_noodle_shop", "noodle"),
   entry("prop_bld_roti_teashop", "roti"),
   entry("prop_bld_shophouse_2f", "cafe"),
@@ -111,3 +111,16 @@ export const TILE = 16;
 export const VIEWPORT = { width: 480, height: 270 } as const;
 /** Ground tiles under the 224 px wall (matches Easy Scene interior scenes). */
 export const GROUND_TILES = 3;
+
+/** Parts / scenes already shipped by Easy Scene (hand-painted town-life interiors). `init` will not overwrite them. */
+export const RESERVED_INTERIOR_PARTS = [
+  "prop_int_grocery",
+  "prop_int_grocery_counter",
+  "prop_int_station",
+  "prop_int_station_counter",
+  "prop_int_airport",
+  "prop_int_airport_counter",
+  "prop_platform_canopy",
+] as const;
+
+export const RESERVED_INTERIOR_SCENES = ["shop_interior", "station_hall", "station_platform", "airport_terminal", "airport_apron"] as const;
