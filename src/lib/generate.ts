@@ -256,10 +256,19 @@ function place(
 
 // ---------------- furniture drawers (anchor = top-left of the piece) ----------------
 
-function teakTable(img: RgbaImage, x: number, y: number, w: number, h: number): void {
-  bevel(img, x, y, w, 4, TEAK, 3);
-  vline(img, x + 3, y + 4, y + h - 1, TEAK[1]!);
-  vline(img, x + w - 4, y + 4, y + h - 1, TEAK[2]!);
+function teakTable(img: RgbaImage, x: number, y: number, w: number, h: number, set = false): void {
+  const pal = set ? shiftRamp(TEAK, -12) : TEAK;
+  bevel(img, x, y, w, Math.max(4, Math.min(8, h - 4)), pal, 3);
+  vline(img, x + 3, y + 4, y + h - 1, pal[1]!);
+  vline(img, x + w - 4, y + 4, y + h - 1, pal[2]!);
+  if (set) {
+    // teapot + cups so the table reads against a wood floor
+    ball(img, x + 16, y, 5, ramp("#3a3a40", "#6a6a72", "#9a9aa2"));
+    rect(img, x + 14, y - 3, 5, 3, STEEL[2]!);
+    for (const cx of [x + 30, x + 40]) {
+      ball(img, cx, y + 2, 3, CREAM);
+    }
+  }
 }
 
 function stool(img: RgbaImage, x: number, y: number): void {
@@ -268,40 +277,53 @@ function stool(img: RgbaImage, x: number, y: number): void {
   vline(img, x + 9, y + 3, y + 14, TEAK[2]!);
 }
 
-function chair(img: RgbaImage, x: number, y: number, pal: Rgb[] = TEAK): void {
-  bevel(img, x, y + 10, 14, 3, pal, 3);
-  rect(img, x + 1, y, 12, 11, pal[3]!);
-  hline(img, x + 1, x + 12, y, pal[5] ?? pal[pal.length - 1]!);
-  vline(img, x + 2, y + 13, y + 22, pal[1]!);
-  vline(img, x + 11, y + 13, y + 22, pal[2]!);
+function chair(img: RgbaImage, x: number, y: number, pal: Rgb[] = TEAK, rattan = false): void {
+  bevel(img, x, y + 10, 16, 3, pal, 3);
+  fillRect(img, x + 1, y, 14, 12, pal, () => rattan ? 0.55 : 0.65, rattan ? 0.35 : 0.15);
+  if (rattan) {
+    for (let yy = y + 2; yy < y + 12; yy += 2) hline(img, x + 2, x + 13, yy, pal[2]!);
+  }
+  hline(img, x + 1, x + 14, y, pal[5] ?? pal[pal.length - 1]!);
+  vline(img, x + 2, y + 13, y + 24, pal[1]!);
+  vline(img, x + 13, y + 13, y + 24, pal[2]!);
 }
 
-function sofa(img: RgbaImage, x: number, y: number, w: number, pal: Rgb[]): void {
-  // legs
+function sofa(img: RgbaImage, x: number, y: number, w: number, pal: Rgb[], batik = false): void {
+  const seatY = y + 16;
   for (const lx of [x + 4, x + w - 6]) {
-    vline(img, lx, y + 24, y + 30, TEAK[1]!);
-    vline(img, lx + 1, y + 24, y + 30, TEAK[2]!);
+    vline(img, lx, seatY + 12, y + 34, TEAK[1]!);
+    vline(img, lx + 1, seatY + 12, y + 34, TEAK[2]!);
   }
-  // back
-  fillRect(img, x + 2, y, w - 4, 14, pal, (_xx, yy) => 0.6 - (yy - y) / 40, 0.2);
+  fillRect(img, x + 2, y, w - 4, 18, pal, (_xx, yy) => 0.6 - (yy - y) / 40, 0.2);
   hline(img, x + 2, x + w - 3, y, pal[pal.length - 1]!);
-  // arms
-  fillRect(img, x, y + 6, 8, 20, pal, () => 0.4, 0.15);
-  fillRect(img, x + w - 8, y + 6, 8, 20, pal, () => 0.35, 0.15);
-  // seat
-  fillRect(img, x + 8, y + 14, w - 16, 12, pal, (_xx, yy) => 0.55 + (yy - y) / 50, 0.2);
-  const n = Math.max(1, Math.floor((w - 16) / 24));
+  fillRect(img, x, y + 8, 10, 22, pal, () => 0.4, 0.15);
+  fillRect(img, x + w - 10, y + 8, 10, 22, pal, () => 0.35, 0.15);
+  fillRect(img, x + 10, seatY, w - 20, 14, pal, (_xx, yy) => 0.55 + (yy - y) / 50, 0.2);
+  const n = Math.max(2, Math.floor((w - 20) / 26));
+  const cw = Math.floor((w - 24) / n);
   for (let i = 0; i < n; i++) {
-    const cx = x + 10 + i * Math.floor((w - 20) / n);
-    bevel(img, cx, y + 12, Math.floor((w - 24) / n), 10, pal, 2);
+    const cx = x + 12 + i * cw;
+    const cpal = batik ? (i % 2 ? shiftRamp(RED, 8) : shiftRamp(YELLOW, -6)) : pal;
+    bevel(img, cx, y + 14, cw - 2, 12, cpal, 2);
+    if (batik) {
+      for (let yy = y + 16; yy < y + 24; yy += 3) {
+        for (let xx = cx + 2; xx < cx + cw - 4; xx += 4) setPx(img, xx, yy, cpal[1]!);
+      }
+    }
   }
 }
 
 function cabinet(img: RgbaImage, x: number, y: number, w: number, h: number, pal: Rgb[] = TEAK): void {
-  bevel(img, x, y, w, h, pal, 2);
-  vline(img, x + (w >> 1), y + 4, y + h - 5, pal[1]!);
+  const body = pal === TEAK ? shiftRamp(TEAK, -16) : pal;
+  bevel(img, x, y, w, h, body, 2);
+  const midX = x + (w >> 1);
+  vline(img, midX, y + 4, y + h - 5, body[0]!);
+  // inset door panels so a wardrobe reads against a wood wall
+  rect(img, x + 3, y + 4, midX - x - 6, h - 10, body[3]!);
+  rect(img, midX + 3, y + 4, x + w - midX - 6, h - 10, body[3]!);
   for (const dx of [Math.floor(w * 0.25), Math.floor(w * 0.75)]) {
-    setPx(img, x + dx, y + (h >> 1), pal[5] ?? WHITE);
+    setPx(img, x + dx, y + (h >> 1), YELLOW[3]!);
+    setPx(img, x + dx + 1, y + (h >> 1), YELLOW[4]!);
   }
 }
 
@@ -312,21 +334,17 @@ function plant(img: RgbaImage, x: number, y: number, variant = 0): void {
 }
 
 function bed(img: RgbaImage, x: number, y: number, w: number, pal: Rgb[]): void {
-  // frame + legs
-  fillRect(img, x, y + 10, w, 18, TEAK, () => 0.45, 0.15);
-  vline(img, x + 2, y + 24, y + 30, TEAK[1]!);
-  vline(img, x + w - 3, y + 24, y + 30, TEAK[1]!);
-  // headboard
-  fillRect(img, x, y, 10, 28, TEAK, () => 0.5, 0.15);
-  hline(img, x, x + 9, y, TEAK[4]!);
-  // mattress
-  fillRect(img, x + 10, y + 8, w - 14, 16, pal, (_xx, yy) => 0.6 - (yy - y) / 40, 0.18);
-  hline(img, x + 10, x + w - 5, y + 8, pal[pal.length - 1]!);
-  // pillow
-  bevel(img, x + 12, y + 4, 22, 10, CREAM, 2);
-  // blanket fold
-  fillRect(img, x + 36, y + 10, w - 42, 12, pal, () => 0.45, 0.15);
-  hline(img, x + 36, x + w - 6, y + 10, pal[1]!);
+  fillRect(img, x, y + 12, w, 22, TEAK, () => 0.45, 0.15);
+  vline(img, x + 2, y + 30, y + 36, TEAK[1]!);
+  vline(img, x + w - 3, y + 30, y + 36, TEAK[1]!);
+  fillRect(img, x, y, 12, 34, TEAK, () => 0.5, 0.15);
+  hline(img, x, x + 11, y, TEAK[4]!);
+  fillRect(img, x + 12, y + 10, w - 16, 20, pal, (_xx, yy) => 0.6 - (yy - y) / 40, 0.18);
+  hline(img, x + 12, x + w - 5, y + 10, pal[pal.length - 1]!);
+  bevel(img, x + 14, y + 4, 24, 12, CREAM, 2);
+  bevel(img, x + 36, y + 6, 18, 10, CREAM, 2);
+  fillRect(img, x + 52, y + 12, w - 58, 16, pal, () => 0.45, 0.15);
+  hline(img, x + 52, x + w - 6, y + 12, pal[1]!);
 }
 
 function desk(img: RgbaImage, x: number, y: number, w: number): void {
@@ -449,8 +467,15 @@ function calendar(img: RgbaImage, x: number, y: number): void {
 function noticeBoard(img: RgbaImage, x: number, y: number, w: number, h: number): void {
   bevel(img, x, y, w, h, TEAK, 2);
   rect(img, x + 3, y + 3, w - 6, h - 6, rgb("#5a3a22"));
+  const pw = Math.floor((w - 20) / 2), ph = Math.floor((h - 18) / 2);
+  const skin = ramp("#6a3a24", "#8a5230", "#b07048", "#d49870");
   for (let i = 0; i < 4; i++) {
-    rect(img, x + 6 + (i % 2) * Math.floor((w - 16) / 2), y + 6 + Math.floor(i / 2) * Math.floor((h - 16) / 2), Math.floor((w - 20) / 2), Math.floor((h - 18) / 2), i % 2 ? CREAM[3]! : WHITE);
+    const px = x + 6 + (i % 2) * (pw + 4);
+    const py = y + 6 + Math.floor(i / 2) * (ph + 4);
+    rect(img, px, py, pw, ph, i % 2 ? CREAM[3]! : WHITE);
+    rect(img, px, py, pw, 4, RED[3]!);
+    ball(img, px + (pw >> 1), py + 10, 3, skin);
+    rect(img, px + 3, py + 14, pw - 6, Math.max(3, ph - 16), STEEL[2]!);
   }
 }
 
@@ -542,14 +567,54 @@ function tellerWindows(img: RgbaImage, x: number, y: number, w: number, h: numbe
 }
 
 
+function homeShelf(img: RgbaImage, x: number, y: number, w: number, h: number): void {
+  vline(img, x, y, y + h, TEAK[3]!);
+  vline(img, x + w, y, y + h, TEAK[2]!);
+  const rows = 3;
+  const rh = Math.floor(h / rows);
+  const bookPals = [BLUE, RED, GREEN, CLOTH, YELLOW, CREAM];
+  for (let s = 0; s < rows; s++) {
+    const yy = y + s * rh + rh - 3;
+    shelf(img, x, x + w, yy);
+    let xx = x + 4;
+    let k = 0;
+    while (xx < x + w - 8) {
+      const kind = (hash(x, yy, k) * 5) | 0;
+      if (kind === 0) {
+        const pal = bookPals[k % bookPals.length]!;
+        const bw = 3 + (k % 3);
+        rect(img, xx, yy - 12, bw, 12, pal[3]!);
+        xx += bw + 1;
+      } else if (kind === 1) {
+        ball(img, xx + 4, yy - 6, 4, k % 2 ? CREAM : GREEN);
+        xx += 10;
+      } else if (kind === 2) {
+        photoFrame(img, xx, yy - 16, 14, 16, k);
+        xx += 16;
+      } else {
+        rect(img, xx, yy - 8, 7, 8, CREAM[3]!);
+        xx += 9;
+      }
+      k++;
+    }
+  }
+}
+
+function lamp(img: RgbaImage, marks: Uint8Array, x: number, y: number): void {
+  vline(img, x + 4, y + 8, y + 22, STEEL[2]!);
+  fillRect(img, x, y, 10, 8, YELLOW, () => 0.7, 0.15);
+  ball(img, x + 5, y + 8, 3, YELLOW);
+  markRect(marks, img.width, x, y, 10, 8, "light");
+}
+
 function drawFurniture(img: RgbaImage, marks: Uint8Array, type: RoomType, items: PlacedProp[], rng: () => number): void {
   const cloths = [shiftRamp(RED, 10), shiftRamp(BLUE, 8), shiftRamp(GREEN, 6), shiftRamp(CLOTH, 20), shiftRamp(YELLOW, -8)];
   for (const p of items) {
     switch (p.id) {
       case "table": teakTable(img, p.x, p.y, p.w, p.h); break;
       case "stool": stool(img, p.x, p.y); break;
-      case "chair": chair(img, p.x, p.y, TEAK); break;
-      case "sofa": sofa(img, p.x, p.y, p.w, cloths[p.variant % cloths.length]!); break;
+      case "chair": chair(img, p.x, p.y, TEAK, type === "house_kampung" || type === "house_teal"); break;
+      case "sofa": sofa(img, p.x, p.y, p.w, cloths[p.variant % cloths.length]!, type === "house_kampung" || type === "house_teal"); break;
       case "cabinet": cabinet(img, p.x, p.y, p.w, p.h); break;
       case "plant": plant(img, p.x, p.y, p.variant); break;
       case "bed": bed(img, p.x, p.y, p.w, cloths[p.variant % cloths.length]!); break;
@@ -588,15 +653,18 @@ function drawFurniture(img: RgbaImage, marks: Uint8Array, type: RoomType, items:
         vline(img, p.x + p.w, p.y, p.y + p.h, TEAK[2]!);
         break;
       }
-      case "lowtable": teakTable(img, p.x, p.y, p.w, 6); break;
+      case "lowtable": teakTable(img, p.x, p.y, p.w, Math.max(10, p.h), true); break;
       case "tv": {
         bevel(img, p.x, p.y, p.w, p.h - 4, STEEL, 1);
-        markScreen(img, p.x + 4, p.y + 3, p.w - 8, p.h - 10);
-        markRect(marks, img.width, p.x + 4, p.y + 3, p.w - 8, p.h - 10, "light");
-        // stand
+        const sx = p.x + 4, sy = p.y + 3, sw = p.w - 8, sh = p.h - 10;
+        for (let yy = sy; yy < sy + sh; yy++) for (let xx = sx; xx < sx + sw; xx++) {
+          setPx(img, xx, yy, pick(ramp("#143050", "#1c4a78", "#3a7ab0"), yy > sy + sh - 4 ? 0.7 : 0.4, xx, yy, 0.08));
+        }
+        hline(img, sx + 2, sx + sw - 3, sy + sh - 3, WHITE);
+        markRect(marks, img.width, sx, sy, sw, sh, "light");
         rect(img, p.x + (p.w >> 1) - 8, p.y + p.h - 5, 16, 3, STEEL[1]!);
         rect(img, p.x + (p.w >> 1) - 12, p.y + p.h - 2, 24, 2, STEEL[2]!);
-        setPx(img, p.x + p.w - 5, p.y + p.h - 8, RED[3]!); // power LED
+        setPx(img, p.x + p.w - 5, p.y + p.h - 8, RED[3]!);
         break;
       }
       case "mat": {
@@ -648,12 +716,14 @@ function drawFurniture(img: RgbaImage, marks: Uint8Array, type: RoomType, items:
         break;
       }
       case "scale": {
-        vline(img, p.x + 8, p.y, p.y + 16, STEEL[2]!);
-        hline(img, p.x, p.x + 16, p.y, STEEL[4]!);
-        ball(img, p.x + 2, p.y + 2, 3, STEEL);
-        ball(img, p.x + 14, p.y + 2, 3, STEEL);
+        bevel(img, p.x, p.y + 10, p.w, 8, STEEL, 2);
+        rect(img, p.x + 4, p.y + 4, p.w - 8, 8, STEEL[4]!);
+        vline(img, p.x + (p.w >> 1), p.y, p.y + 6, STEEL[2]!);
+        ball(img, p.x + (p.w >> 1), p.y, 2, STEEL);
         break;
       }
+      case "homeshelf": homeShelf(img, p.x, p.y, p.w, p.h); break;
+      case "lamp": lamp(img, marks, p.x, p.y); break;
       case "pigeon": { // post pigeonholes
         bevel(img, p.x, p.y, p.w, p.h, TEAK, 2);
         const cols = 5, rows = 3;
@@ -676,8 +746,13 @@ function drawFurniture(img: RgbaImage, marks: Uint8Array, type: RoomType, items:
         break;
       }
       case "menu": {
-        const key = (["noodle", "coffee", "teashop", "roti"] as ThaiSignKey[])[p.variant % 4]!;
-        boardScaled(img, key, p.x + (p.w >> 1), p.y, RED.slice(1) as Rgb[], YELLOW[4]!, 5, 3, 2);
+        // chalkboard of dishes — not a second copy of the hanging shop sign
+        bevel(img, p.x, p.y, p.w, p.h, TEAK, 2);
+        rect(img, p.x + 2, p.y + 2, p.w - 4, p.h - 4, rgb("#2a2e28"));
+        for (let r = 0; r < 4; r++) {
+          hline(img, p.x + 6, p.x + p.w - 16, p.y + 6 + r * 5, CREAM[3]!);
+          ball(img, p.x + p.w - 10, p.y + 7 + r * 5, 2, YELLOW);
+        }
         break;
       }
       case "bench": bench(img, p.x, p.y, p.w, type === "hospital" ? GREEN : STEEL); break;
@@ -748,8 +823,8 @@ function furniturePlan(
       ]);
     case "noodle":
       return [
-        A("shelfgoods", 110, 100, 36, Math.max(avoidL, 72), { zone: "wall" }),
-        A("stove", 80, 32, mid, Math.max(avoidL, 80), { zone: "wall" }),
+        A("stove", 84, 36, mid - 4, Math.max(avoidL, 70), { zone: "wall" }),
+        A("shelfgoods", 150, 100, 36, 180, { zone: "wall" }),
         A("rug", 70, 12, IH - FLOOR_H - 6, 300, { zone: "floor" }),
         A("table", 64, 16, floorSit(16), 300),
         A("stool", 12, 16, floorSit(16), 292),
@@ -757,8 +832,7 @@ function furniturePlan(
         A("table", 64, 16, floorSit(16), 400),
         A("stool", 12, 16, floorSit(16), 392),
         A("stool", 12, 16, floorSit(16), 456),
-        A("menu", 70, 28, eye, 400, { zone: "wall" }),
-        A("poster", 26, 34, eye, 430, { zone: "wall" }),
+        A("menu", 56, 28, eye, 400, { zone: "wall" }),
         A("fan", 20, 20, 16, 260, { zone: "wall" }),
         A("plant", 14, 20, floorSit(20), 464),
       ];
@@ -836,8 +910,8 @@ function furniturePlan(
     case "police":
       return [
         A("bench", 72, 24, floorSit(24), Math.max(avoidL, 70)),
-        A("notice", 80, 56, eye - 8, 250, { zone: "wall" }),
-        A("poster", 26, 34, eye, 200, { zone: "wall" }),
+        A("notice", 80, 56, 48, 180, { zone: "wall" }),
+        A("poster", 26, 34, eye, 270, { zone: "wall" }),
         A("filing", 40, 58, mid, 350, { zone: "wall" }),
         A("cabinet", 44, 44, mid, 420, { zone: "wall" }),
         A("plant", 14, 20, floorSit(20), 464),
@@ -851,13 +925,15 @@ function furniturePlan(
         A("parcel", 18, 14, floorSit(14), 142),
         A("parcel", 22, 16, floorSit(16), 320),
         A("parcel", 16, 14, floorSit(14), 348),
-        A("scale", 18, 18, mid, 250, { zone: "wall" }),
+        A("scale", 24, 20, floorSit(20), 168),
         A("filing", 36, 52, mid, 430, { zone: "wall" }),
         A("poster", 26, 34, eye, 400, { zone: "wall" }),
       ];
     case "bank":
       return [
         A("bench", 72, 24, floorSit(24), Math.max(avoidL, 70)),
+        A("waiting", 16, 22, floorSit(22), 160),
+        A("waiting", 16, 22, floorSit(22), 180),
         A("teller", 120, 44, mid, cx - 10, { zone: "wall" }),
         A("queuedisp", 36, 22, 44, cx + 40, { zone: "wall" }),
         A("plant", 14, 20, floorSit(20), 300),
@@ -895,26 +971,28 @@ function furniturePlan(
   // houses — layout follows the seeded room kind
   if (kind === "kitchen") {
     const base = [
-      A("stove", 80, 32, mid, Math.max(avoidL, 90), { zone: "wall" }),
-      A("shelfgoods", 100, 80, 44, 200, { zone: "wall" }),
+      A("stove", 84, 36, mid - 4, Math.max(avoidL, 80), { zone: "wall" }),
+      A("homeshelf", 110, 80, 40, 190, { zone: "wall" }),
       A("cabinet", 50, 44, mid, 320, { zone: "wall" }),
-      A("jar", 20, 26, floorSit(26), 140),
+      A("jar", 20, 26, floorSit(26), 150),
       A("table", 64, 16, floorSit(16), 300),
       A("stool", 12, 16, floorSit(16), 292),
       A("stool", 12, 16, floorSit(16), 356),
       A("calendar", 28, 36, eye, 400, { zone: "wall" }),
       A("plant", 14, 20, floorSit(20), 464),
     ];
-    if (type === "house_kampung") base.push(A("jar", 20, 26, floorSit(26), 170));
+    if (type === "house_kampung") base.push(A("jar", 20, 26, floorSit(26), 176));
     return base;
   }
   if (kind === "bedroom") {
     return [
-      A("bed", 110, 28, floorSit(28), 200),
-      A("cabinet", 44, 44, mid, Math.max(avoidL, 90), { zone: "wall" }),
-      A("cabinet", 36, 40, mid, 400, { zone: "wall" }),
-      A("mat", 80, 12, IH - FLOOR_H - 6, 220, { zone: "floor" }),
-      A("poster", 26, 34, eye, 160, { zone: "wall" }),
+      A("bed", 130, 36, floorSit(36), 200),
+      A("cabinet", 48, 70, dadoTop - 66, Math.max(avoidL, 80), { zone: "wall" }),
+      A("cabinet", 40, 44, mid, 400, { zone: "wall" }),
+      A("lamp", 12, 24, floorSit(24), 340),
+      A("homeshelf", 80, 50, 40, 280, { zone: "wall" }),
+      A("mat", 100, 12, IH - FLOOR_H - 4, 210, { zone: "floor" }),
+      A("poster", 26, 34, eye, 150, { zone: "wall" }),
       A("fan", 20, 20, 16, 300, { zone: "wall" }),
       ...(type === "house_chinese" ? [A("photo", 22, 26, eye, 360, { zone: "wall" }), A("photo", 22, 26, eye, 390, { zone: "wall" })] : []),
       A("plant", 14, 20, floorSit(20), 464),
@@ -922,19 +1000,19 @@ function furniturePlan(
   }
   // living room (default)
   const living = [
-    A("rug", 120, 14, IH - FLOOR_H - 6, 200, { zone: "floor" }),
-    A("sofa", 110, 28, floorSit(28), 200),
-    A("lowtable", 50, 10, floorSit(10), 230),
-    A("cabinet", 50, 40, mid, Math.max(avoidL, 80), { zone: "wall" }),
-    A("tv", 44, 28, mid - 8, 90, { zone: "wall" }),
-    A("shelfgoods", 80, 50, 40, 280, { zone: "wall" }),
+    A("mat", 130, 14, IH - FLOOR_H - 4, 190, { zone: "floor" }),
+    A("rug", 90, 10, IH - FLOOR_H - 2, 210, { zone: "floor" }),
+    A("sofa", 130, 34, floorSit(34), 210),
+    A("lowtable", 56, 14, floorSit(14) - 6, 148),
+    A("cabinet", 50, 44, mid, Math.max(avoidL, 80), { zone: "wall" }),
+    A("tv", 48, 30, mid - 12, 88, { zone: "wall" }),
+    A("homeshelf", 90, 60, 36, 280, { zone: "wall" }),
     A("fan", 20, 20, 16, 300, { zone: "wall" }),
-    A("calendar", 28, 36, eye, 380, { zone: "wall" }),
+    A("calendar", 28, 36, eye, 390, { zone: "wall" }),
     A("plant", 14, 20, floorSit(20), 464),
   ];
   if (type === "house_thai") {
-    living.push(A("mat", 90, 12, IH - FLOOR_H - 8, 200, { zone: "floor" }));
-    living.push(A("jar", 20, 26, floorSit(26), 160));
+    living.push(A("jar", 20, 26, floorSit(26), 120));
   }
   if (type === "house_kampung" || type === "house_teal") {
     living.push(A("chair", 14, 22, floorSit(22), 330));
@@ -972,9 +1050,12 @@ function drawCounter(type: RoomType, w: number, h: number, seed: number): { img:
     const pal = type === "hospital" ? ramp("#d0e4e8", "#e8f2f4", "#f6fbfc") : type === "police" ? BLUE : type === "post" ? ramp("#c45a2a", "#e07840", "#f0a060") : STEEL;
     bevel(img, 0, top, w, 4, type === "post" ? TEAK : STEEL, 3);
     fillRect(img, 0, top + 4, w, h - top - 4, pal, (_x, y) => 0.5 - (y - top) / 40, 0.2);
-    // desk items
     rect(img, w - 40, 1, 22, 6, STEEL[3]!);
     markRect(marks, w, w - 38, 2, 8, 3, "light");
+    if (type === "post") {
+      bevel(img, 18, 2, 22, 6, STEEL, 1);
+      rect(img, 22, 0, 14, 4, STEEL[4]!);
+    }
   } else if (type === "noodle" || type === "roti" || type === "cafe") {
     // bowls / jars / cups on the top
     const pals = type === "roti" ? [GREEN, YELLOW, CREAM] : type === "cafe" ? [CLOTH, CREAM, RED] : [RED, YELLOW, GREEN];
