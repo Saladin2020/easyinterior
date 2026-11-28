@@ -6,12 +6,14 @@ import { DEFAULT_SIZE, ROOM_INFO, counterPartIdFor, partIdFor, sceneIdFor } from
 import type { CounterMeta, DoorMeta, GenerateOptions, InteriorDoc, PlacedProp, RgbaImage, RoomType } from "../shared/types.js";
 import {
   BLUE, CLOTH, CONCRETE, CREAM, GREEN, GLASS, RED, STEEL, TEAK, WHITE, YELLOW,
-  applyNight, ball, bevel, board, createImage, createMarks, doorway, fillRect, goods,
-  hash, hueShift, hline, markRect, mix, mulberry32, pick, rect, rgb, ramp, seedHash,
-  selOutline, setPx, shade, shadeRamp, shiftRamp, signText, signW, shelf, tubeLight,
+  applyNight, ball, bevel, boardScaled, createImage, createMarks, doorway, fillRect, goods,
+  groundShadow, hash, hline, markRect, mix, mulberry32, oval, pick, rect, rgb, ramp, seedHash,
+  selOutline, setPx, shadeRamp, shiftRamp, shelf, tubeLight,
   vline, wallClock, windowPane, type Rgb,
 } from "./paint.js";
 import type { ThaiSignKey } from "./thaiSignText.js";
+import { DOOR_TOP, DOOR_W, DOOR_X, FLOOR_H, DADO_H, houseRoomKind, themeFor, type FloorMat, type RoomTheme, type WallPat } from "./theme.js";
+export { houseRoomKind } from "./theme.js";
 
 export interface GeneratedInterior {
   doc: InteriorDoc;
@@ -21,68 +23,192 @@ export interface GeneratedInterior {
   counterNight?: RgbaImage;
 }
 
-const DOOR_W = 44;
-const DOOR_X = 12;
-const DOOR_TOP = 112;
-
 function doorMeta(side: "left" | "right", width: number): DoorMeta {
   const x = side === "left" ? DOOR_X : width - DOOR_X - DOOR_W;
   return { x, w: DOOR_W, side, kind: "exit" };
 }
 
+function paintPattern(img: RgbaImage, x0: number, y0: number, x1: number, y1: number, pal: Rgb[], pattern: WallPat, seed: number): void {
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    let t = 0.55 + (hash(x >> 3, y >> 3, seed) - 0.5) * 0.08;
+    if (pattern === "stripe" && (x % 10 < 2)) t -= 0.1;
+    if (pattern === "paper" && ((x + y * 3) % 11 === 0)) t += 0.08;
+    if (pattern === "speckle" && hash(x, y, seed + 9) > 0.93) t -= 0.18;
+    if (pattern === "plank") {
+      const row = (y / 7) | 0;
+      t = 0.45 + hash(x >> 5, row, seed) * 0.25;
+      if (y % 7 === 0) t -= 0.2;
+    }
+    if (pattern === "batik") {
+      const m = ((x >> 2) + (y >> 2)) % 4;
+      if (m === 0 || ((x ^ y) & 7) === 0) t -= 0.12;
+    }
+    if (pattern === "tile" && (x % 14 === 0 || y % 14 === 0)) t -= 0.16;
+    setPx(img, x, y, pick(pal, t, x, y, pattern === "plank" ? 0.2 : 0.32));
+  }
+}
+
+function paintFloor(img: RgbaImage, mat: FloorMat, seed: number, hue: number): void {
+  const { width: IW, height: IH } = img;
+  const y0 = IH - FLOOR_H;
+  if (mat === "brick") {
+    const pal = shiftRamp(ramp("#3a2418", "#5a3824", "#7a4e30", "#9a6440", "#b87e54"), hue * 0.2);
+    for (let y = y0; y < IH; y++) for (let x = 0; x < IW; x++) {
+      const row = ((y - y0) / 6) | 0;
+      const off = (row % 2) * 8;
+      const grout = (x + off) % 16 === 0 || (y - y0) % 6 === 0;
+      setPx(img, x, y, grout ? pal[0]! : pick(pal, 0.5 + hash((x + off) >> 4, row, seed) * 0.2, x, y, 0.25));
+    }
+  } else if (mat === "teak") {
+    const pal = shiftRamp(TEAK, hue * 0.3);
+    for (let y = y0; y < IH; y++) for (let x = 0; x < IW; x++) {
+      const board = (x / 22) | 0;
+      setPx(img, x, y, (x % 22 === 0 || y === y0) ? pal[1]! : pick(pal, 0.5 + hash(board, y, seed) * 0.2, x, y, 0.22));
+    }
+  } else if (mat === "tile") {
+    const pal = shiftRamp(ramp("#6a726c", "#8a928c", "#a8b0aa", "#c8d0ca", "#e0e6e2"), hue * 0.2);
+    for (let y = y0; y < IH; y++) for (let x = 0; x < IW; x++) {
+      const grout = x % 12 === 0 || (y - y0) % 9 === 0;
+      setPx(img, x, y, grout ? pal[1]! : pick(pal, 0.55 + (((x / 12) | 0) % 2) * 0.1, x, y, 0.2));
+    }
+  } else if (mat === "mat") {
+    const pal = shiftRamp(ramp("#6a4a28", "#8a6234", "#b08248", "#c89a60", "#d8b078"), hue * 0.25);
+    for (let y = y0; y < IH; y++) for (let x = 0; x < IW; x++) {
+      const weave = ((x + y) % 2 === 0);
+      setPx(img, x, y, pick(pal, weave ? 0.45 : 0.65, x, y, 0.2));
+    }
+  } else if (mat === "concrete") {
+    const pal = shiftRamp(CONCRETE, hue * 0.15);
+    fillRect(img, 0, y0, IW, FLOOR_H, pal, () => 0.5, 0.35);
+    hline(img, 0, IW - 1, y0, pal[1]!);
+  } else {
+    const pal = shiftRamp(ramp("#5a5850", "#7a766c", "#9a9488", "#b8b0a4", "#d0c8bc"), hue * 0.2);
+    fillRect(img, 0, y0, IW, FLOOR_H, pal, (_x, y) => 0.45 + (y - y0) / 40, 0.25);
+    hline(img, 0, IW - 1, y0, pal[1]!);
+  }
+}
+
+function backDoor(img: RgbaImage, x: number, y: number, w: number, h: number, pal: Rgb[] = TEAK): void {
+  bevel(img, x, y, w, h, pal, 2);
+  rect(img, x + 3, y + 4, w - 6, Math.floor(h * 0.42) - 4, pal[3]!);
+  rect(img, x + 3, y + Math.floor(h * 0.48), w - 6, Math.floor(h * 0.42), pal[2]!);
+  rect(img, x + w - 8, y + (h >> 1) - 1, 4, 3, YELLOW[3]!);
+}
+
+function innerWindow(img: RgbaImage, x: number, y: number, w: number, h: number): void {
+  bevel(img, x, y, w, h, TEAK, 2);
+  const inner = ramp("#2a241c", "#3a3228", "#4a4234", "#5a5244");
+  for (let yy = y + 2; yy < y + h - 2; yy++) for (let xx = x + 2; xx < x + w - 2; xx++) {
+    const mull = xx === x + (w >> 1) || yy === y + (h >> 1);
+    setPx(img, xx, yy, mull ? TEAK[1]! : pick(inner, 0.4 + hash(xx >> 2, yy >> 2, 6) * 0.3, xx, yy, 0.25));
+  }
+  hline(img, x + 4, x + w - 5, y + h - 10, TEAK[2]!);
+}
+
+function goodsOnShelf(img: RgbaImage, x0: number, x1: number, y: number, seed: number, rowH: number, type: RoomType): void {
+  const pals: Rgb[][] = type === "gold" ? [YELLOW, RED, CREAM]
+    : type === "hospital" ? [GREEN, BLUE, STEEL, CREAM]
+    : type === "post" ? [CREAM, RED, YELLOW, CLOTH]
+    : type === "stationery" ? [BLUE, YELLOW, RED, GREEN, CREAM]
+    : type === "clothes" ? [RED, BLUE, GREEN, CLOTH, YELLOW]
+    : type === "cafe" || type === "roti" || type === "noodle" ? [RED, YELLOW, GREEN, CLOTH, CREAM]
+    : [RED, YELLOW, GREEN, BLUE, CLOTH, STEEL];
+  let x = x0;
+  let i = 0;
+  while (x < x1 - 4) {
+    const w = 4 + ((hash(x, y, seed + i) * 6) | 0);
+    const pal = pals[(hash(x, seed, i) * pals.length) | 0]!;
+    const h = 5 + ((hash(i, y, seed) * (rowH - 4)) | 0);
+    fillRect(img, x, y - h, Math.min(w, x1 - x), h, pal, (_xx, yy) => 0.4 + (y - yy) / 20, 0.3);
+    x += w + 1;
+    i++;
+  }
+}
+
 function drawShell(
   img: RgbaImage,
   marks: Uint8Array,
-  opts: { wallHex: string; hue: number; dado?: "tile" | "wood" | "none"; dadoHex?: string; type: RoomType; seed: number; door: DoorMeta; windows: number; lights: number },
+  opts: { theme: RoomTheme; type: RoomType; seed: number; door: DoorMeta; counterX?: number; counterW?: number },
 ): void {
   const { width: IW, height: IH } = img;
-  const wall = shiftRamp(shadeRamp(opts.wallHex), opts.hue);
-  const rng = mulberry32(seedHash("shell", opts.type, opts.seed));
-  for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) {
-    const t = 0.55 + (hash(x >> 3, y >> 3, opts.seed) - 0.5) * 0.08 - (y > IH - 54 ? 0.06 : 0) - (y < 14 ? 0.1 : 0);
-    setPx(img, x, y, pick(wall, t, x, y, 0.35));
-  }
-  // ceiling beam
-  for (let y = 0; y < 10; y++) hline(img, 0, IW - 1, y, pick(TEAK, 0.5 - y * 0.03, 0, y, 0.2));
+  const th = opts.theme;
+  const wall = shiftRamp(shadeRamp(th.wallHex), th.hue);
+  const floorY = IH - FLOOR_H;
+  const dadoTop = floorY - DADO_H;
 
-  const dadoTop = IH - 54;
-  if (opts.dado === "tile") {
+  paintPattern(img, 0, 0, IW, floorY, wall, th.pattern, opts.seed);
+
+  const beamPal = shiftRamp(TEAK, th.hue * 0.25);
+  for (let y = 0; y < 8; y++) hline(img, 0, IW - 1, y, pick(beamPal, 0.55 - y * 0.04, 0, y, 0.15));
+  const beams = 2 + (opts.seed % 3);
+  for (let i = 0; i < beams; i++) {
+    const bx = 40 + i * Math.floor((IW - 60) / Math.max(1, beams));
+    for (let x = bx; x < bx + 8; x++) for (let y = 8; y < 20; y++) setPx(img, x, y, pick(beamPal, 0.45 + (x - bx) / 16, x, y, 0.15));
+  }
+  hline(img, 0, IW - 1, 8, beamPal[4]!);
+
+  if (th.dado === "tile") {
     const grout = CLOTH[1]!;
-    const a = shiftRamp(ramp(opts.dadoHex ?? "#5e8a7a", "#7aa696", "#9cc2b2"), opts.hue * 0.4);
-    for (let y = dadoTop; y < IH; y++) for (let x = 0; x < IW; x++) {
-      setPx(img, x, y, (x % 12 === 0 || (y - dadoTop) % 12 === 0) ? grout : pick(a, 0.5 + ((x / 12) | 0) % 2 * 0.15, x, y, 0.3));
+    const a = shiftRamp(ramp(th.dadoHex ?? "#5e8a7a", "#7aa696", "#9cc2b2", "#b8d4c8"), th.hue * 0.3);
+    for (let y = dadoTop; y < floorY; y++) for (let x = 0; x < IW; x++) {
+      setPx(img, x, y, (x % 12 === 0 || (y - dadoTop) % 12 === 0) ? grout : pick(a, 0.5 + ((x / 12) | 0) % 2 * 0.15, x, y, 0.28));
     }
     hline(img, 0, IW - 1, dadoTop - 1, TEAK[4]!);
     hline(img, 0, IW - 1, dadoTop, TEAK[2]!);
-  } else if (opts.dado === "wood") {
-    const boards = shiftRamp(TEAK, opts.hue * 0.3);
-    for (let y = dadoTop; y < IH; y++) for (let x = 0; x < IW; x++) {
-      setPx(img, x, y, (y - dadoTop) % 8 === 0 ? boards[1]! : pick(boards, 0.55 + hash(x >> 4, (y - dadoTop) >> 3, 2) * 0.2, x, y, 0.25));
+  } else if (th.dado === "wood") {
+    const boards = shiftRamp(TEAK, th.hue * 0.3);
+    for (let y = dadoTop; y < floorY; y++) for (let x = 0; x < IW; x++) {
+      setPx(img, x, y, (y - dadoTop) % 8 === 0 ? boards[1]! : pick(boards, 0.55 + hash(x >> 4, (y - dadoTop) >> 3, 2) * 0.2, x, y, 0.22));
     }
     hline(img, 0, IW - 1, dadoTop, TEAK[5]!);
-  } else {
-    // skirting only
-    for (let y = IH - 6; y < IH; y++) hline(img, 0, IW - 1, y, pick(TEAK, 0.4, 0, y, 0.2));
   }
+  for (let y = floorY - 5; y < floorY; y++) hline(img, 0, IW - 1, y, pick(TEAK, 0.4, 0, y, 0.2));
+
+  paintFloor(img, th.floor, opts.seed, th.hue);
 
   doorway(img, marks, opts.door.x, opts.door.w, DOOR_TOP);
 
-  // windows (avoid the door)
   const winW = 36, winH = 44;
   const slots: number[] = [];
-  for (let i = 0; i < opts.windows; i++) {
-    const x = 80 + i * Math.floor((IW - 160) / Math.max(1, opts.windows)) + ((rng() * 12) | 0);
+  const rng = mulberry32(seedHash("shell", opts.type, opts.seed));
+  for (let i = 0; i < th.windows; i++) {
+    const x = 80 + i * Math.floor((IW - 160) / Math.max(1, th.windows)) + ((rng() * 12) | 0);
     if (x + winW < opts.door.x - 8 || x > opts.door.x + opts.door.w + 8) slots.push(x);
   }
-  const curtain = opts.type.startsWith("house") ? shiftRamp(CLOTH, opts.hue) : undefined;
+  const curtain = opts.type.startsWith("house") ? shiftRamp(CLOTH, th.hue) : undefined;
   for (const x of slots) windowPane(img, marks, x, 36, winW, winH, curtain);
 
-  // lights
-  for (let i = 0; i < opts.lights; i++) {
-    const x = 50 + i * Math.floor((IW - 80) / Math.max(1, opts.lights));
-    tubeLight(img, marks, x, 16, 36);
+  const backX = opts.door.side === "left" ? IW - 90 - ((opts.seed * 13) % 40) : 80 + ((opts.seed * 11) % 30);
+  if (backX > opts.door.x + opts.door.w + 20 && backX + 36 < IW - 8) {
+    backDoor(img, backX, dadoTop - 86, 32, 86);
   }
+  const iwX = Math.round((slots[0] ?? 200) + 50);
+  if (iwX > opts.door.x + opts.door.w + 16 && iwX + 44 < IW - 16 && Math.abs(iwX - backX) > 40) {
+    innerWindow(img, iwX, 44, 44, 36);
+  }
+
+  if (opts.counterX != null && opts.counterW) {
+    const sx = opts.counterX + 8, sw = opts.counterW - 16;
+    const sy = dadoTop - 52;
+    bevel(img, sx, sy, sw, 52, shiftRamp(TEAK, th.hue * 0.2), 2);
+    for (let r = 0; r < 3; r++) {
+      const y = sy + 8 + r * 14;
+      goodsOnShelf(img, sx + 3, sx + sw - 3, y + 10, opts.seed * 3 + r, 9, opts.type);
+      shelf(img, sx + 2, sx + sw - 3, y + 10);
+    }
+  }
+
+  for (let i = 0; i < th.lights; i++) {
+    const x = 50 + i * Math.floor((IW - 80) / Math.max(1, th.lights));
+    const mid = Math.round(IW * 0.55);
+    const lx = (x + 36 > mid - 50 && x < mid + 50) ? (x < mid ? mid - 90 : mid + 54) : x;
+    tubeLight(img, marks, lx, 12, 36);
+    oval(img, lx + 18, floorY + 6, 28, 5, shiftRamp(wall, 0), 0.82, 0.1);
+    markRect(marks, IW, lx - 2, floorY, 40, FLOOR_H, "interior");
+  }
+  markRect(marks, IW, 80, 40, IW - 120, 80, "interior");
 }
+
 
 type Zone = "wall" | "floor" | "any";
 
@@ -291,6 +417,88 @@ function queuePost(img: RgbaImage, x: number, y: number): void {
   ball(img, x, y, 3, RED);
 }
 
+function bench(img: RgbaImage, x: number, y: number, w: number, pal: Rgb[]): void {
+  // connected waiting bench, seat ~14 px, back ~22, scaled to a 39 px character
+  fillRect(img, x, y + 8, w, 12, pal, (_xx, yy) => 0.5 + (yy - y) / 30, 0.2);
+  fillRect(img, x, y, w, 10, pal, () => 0.65, 0.2);
+  // legs
+  vline(img, x + 2, y + 18, y + 24, pal[1]!);
+  vline(img, x + w - 3, y + 18, y + 24, pal[1]!);
+  vline(img, x + (w >> 1), y + 18, y + 24, pal[1]!);
+  // seat divisions
+  for (let i = 1; i < Math.max(2, Math.floor(w / 18)); i++) vline(img, x + i * 18, y + 8, y + 18, pal[1]!);
+}
+
+function medicineCab(img: RgbaImage, x: number, y: number, w: number, h: number): void {
+  bevel(img, x, y, w, h, STEEL, 2);
+  for (let r = 0; r < 3; r++) {
+    const yy = y + 4 + r * Math.floor((h - 8) / 3);
+    hline(img, x + 2, x + w - 3, yy + 10, STEEL[1]!);
+    for (let k = 0; k < Math.floor((w - 8) / 8); k++) {
+      const pal = [GREEN, BLUE, RED, CREAM, YELLOW][k % 5]!;
+      rect(img, x + 4 + k * 8, yy + 2, 6, 8, pal[3]!);
+    }
+  }
+  // glass sheen
+  for (let yy = y + 2; yy < y + h - 2; yy++) setPx(img, x + 3, yy, mix(GLASS[4]!, STEEL[4]!, 0.4), 140);
+}
+
+function photoFrame(img: RgbaImage, x: number, y: number, w: number, h: number, variant: number): void {
+  bevel(img, x, y, w, h, variant % 2 ? TEAK : STEEL, 2);
+  rect(img, x + 2, y + 2, w - 4, h - 4, CREAM[3]!);
+  // simple head-and-shoulders portrait — a family photo, not an altar
+  const cx = x + (w >> 1), hy = y + 5 + (h > 16 ? 2 : 0);
+  const skin = ramp("#6a3a24", "#8a5230", "#b07048", "#d49870");
+  ball(img, cx, hy + 3, Math.max(3, (w >> 3) + 2), variant % 3 === 0 ? TEAK : skin);
+  const shirt = [RED, BLUE, GREEN, CLOTH][variant % 4]!;
+  fillRect(img, cx - 6, hy + 8, 12, Math.max(5, h - 16), shirt, () => 0.55, 0.2);
+}
+
+function queueDisplay(img: RgbaImage, marks: Uint8Array, x: number, y: number): void {
+  bevel(img, x, y, 36, 22, STEEL, 1);
+  rect(img, x + 3, y + 3, 30, 16, rgb("#121410"));
+  // amber "A 17"-ish glyphs
+  const on = YELLOW[3]!;
+  for (const [dx, rows] of [[5, [0, 1, 2, 3, 4]], [7, [0, 2, 4]], [9, [0, 1, 2, 3, 4]], [18, [0, 1, 2, 3, 4],], [20, [0, 4],], [22, [0, 1, 2, 3, 4]]] as Array<[number, number[]]>) {
+    for (const r of rows) rect(img, x + dx, y + 5 + r * 2, 2, 2, on);
+  }
+  markRect(marks, img.width, x + 3, y + 3, 30, 16, "light");
+}
+
+function poster(img: RgbaImage, x: number, y: number, w: number, h: number, variant: number): void {
+  bevel(img, x, y, w, h, STEEL, 1);
+  const pal = [GREEN, BLUE, RED, CREAM, YELLOW][variant % 5]!;
+  fillRect(img, x + 2, y + 2, w - 4, h - 4, pal, () => 0.7, 0.25);
+  rect(img, x + 4, y + 4, w - 8, 4, pal[1]!);
+  for (let r = 0; r < 3; r++) hline(img, x + 4, x + w - 5, y + 12 + r * 5, pal[2]!);
+}
+
+function rug(img: RgbaImage, x: number, y: number, w: number, h: number, pal: Rgb[]): void {
+  fillRect(img, x, y, w, h, pal, (xx, yy) => 0.5 + ((xx + yy) % 4 === 0 ? 0.1 : 0), 0.25);
+  hline(img, x, x + w - 1, y, pal[1]!);
+  hline(img, x, x + w - 1, y + h - 1, pal[1]!);
+}
+
+function ivStand(img: RgbaImage, x: number, y: number, h: number): void {
+  vline(img, x + 4, y, y + h, STEEL[3]!);
+  hline(img, x, x + 10, y, STEEL[4]!);
+  ball(img, x + 1, y + 4, 3, GLASS);
+  rect(img, x + 2, y + h - 3, 6, 3, STEEL[2]!);
+}
+
+function tellerWindows(img: RgbaImage, x: number, y: number, w: number, h: number, n: number): void {
+  bevel(img, x, y, w, h, STEEL, 2);
+  const cw = Math.floor((w - 4) / n);
+  for (let i = 0; i < n; i++) {
+    const xx = x + 2 + i * cw;
+    rect(img, xx, y + 2, cw - 2, h - 8, mix(GLASS[3]!, STEEL[4]!, 0.3));
+    vline(img, xx + cw - 2, y + 2, y + h - 3, STEEL[1]!);
+    // small speaking slot
+    rect(img, xx + 6, y + h - 10, cw - 14, 3, STEEL[0]!);
+  }
+}
+
+
 function drawFurniture(img: RgbaImage, marks: Uint8Array, type: RoomType, items: PlacedProp[], rng: () => number): void {
   const cloths = [shiftRamp(RED, 10), shiftRamp(BLUE, 8), shiftRamp(GREEN, 6), shiftRamp(CLOTH, 20), shiftRamp(YELLOW, -8)];
   for (const p of items) {
@@ -416,19 +624,45 @@ function drawFurniture(img: RgbaImage, marks: Uint8Array, type: RoomType, items:
       }
       case "menu": {
         const key = (["noodle", "coffee", "teashop", "roti"] as ThaiSignKey[])[p.variant % 4]!;
-        board(img, key, p.x + (p.w >> 1), p.y, RED.slice(1) as Rgb[], YELLOW[4]!, 6, 3);
+        boardScaled(img, key, p.x + (p.w >> 1), p.y, RED.slice(1) as Rgb[], YELLOW[4]!, 5, 3, 2);
         break;
       }
+      case "bench": bench(img, p.x, p.y, p.w, type === "hospital" ? GREEN : STEEL); break;
+      case "medicine": medicineCab(img, p.x, p.y, p.w, p.h); break;
+      case "photo": photoFrame(img, p.x, p.y, p.w, p.h, p.variant); break;
+      case "queuedisp": queueDisplay(img, marks, p.x, p.y); break;
+      case "poster": poster(img, p.x, p.y, p.w, p.h, p.variant); break;
+      case "rug": rug(img, p.x, p.y, p.w, p.h, cloths[p.variant % cloths.length]!); break;
+      case "iv": ivStand(img, p.x, p.y, p.h); break;
+      case "teller": tellerWindows(img, p.x, p.y, p.w, p.h, 2 + (p.variant % 2)); break;
       default:
         break;
+    }
+  }
+  for (const p of items) {
+    if ((p.id === "table" || p.id === "stool" || p.id === "chair" || p.id === "sofa" || p.id === "bed"
+      || p.id === "bench" || p.id === "lowtable" || p.id === "plant" || p.id === "cabinet"
+      || p.id === "desk" || p.id === "goldcase" || p.id === "waiting" || p.id === "sack" || p.id === "jar")) {
+      groundShadow(img, p.x, p.y + p.h, p.w);
     }
   }
   void rng;
 }
 
-function furniturePlan(type: RoomType, door: DoorMeta, IH: number, IW: number): Array<{ id: string; w: number; h: number; y: number; xMin: number; xMax: number; zone?: Zone; fixed?: boolean }> {
-  const floor = IH - 26;
-  const mid = IH - 90;
+
+
+function furniturePlan(
+  type: RoomType,
+  door: DoorMeta,
+  IH: number,
+  IW: number,
+  theme: RoomTheme,
+): Array<{ id: string; w: number; h: number; y: number; xMin: number; xMax: number; zone?: Zone; fixed?: boolean }> {
+  const floor = IH - FLOOR_H - 24; // top of a ~24 px floor piece
+  const floorSit = (h: number) => IH - FLOOR_H - h + 4;
+  const dadoTop = IH - FLOOR_H - DADO_H;
+  const eye = dadoTop - 40; // posters / clocks just above the dado rail
+  const mid = dadoTop - 20;
   const avoidL = door.side === "left" ? door.x + door.w + 10 : 16;
   const avoidR = door.side === "right" ? door.x - 8 : IW - 12;
   const A = (
@@ -436,242 +670,234 @@ function furniturePlan(type: RoomType, door: DoorMeta, IH: number, IW: number): 
     extra?: { zone?: Zone; fixed?: boolean; xMax?: number },
   ) => ({
     id, w, h, y, xMin: x, xMax: extra?.xMax ?? x + w,
-    zone: extra?.zone ?? (y < 150 ? "wall" as Zone : "floor" as Zone),
+    zone: extra?.zone ?? (y < dadoTop - 8 ? "wall" as Zone : "floor" as Zone),
     fixed: extra?.fixed ?? true,
   });
+  const cx = theme.counterX;
+  const kind = theme.roomKind;
+
+  const shopShelves = (goodsId: string, extra: ReturnType<typeof A>[] = []) => [
+    A(goodsId, 130, 110, 36, Math.max(avoidL, 70), { zone: "wall" }),
+    A(goodsId, 140, 110, 36, 250, { zone: "wall" }),
+    A("poster", 28, 36, eye, 430, { zone: "wall" }),
+    A("fan", 20, 20, 16, 240, { zone: "wall" }),
+    A("plant", 14, 20, floorSit(20), avoidR - 20),
+    ...extra,
+  ];
 
   switch (type) {
     case "grocery":
-      return [
-        A("shelfgoods", 150, 120, 40, 96, { zone: "wall" }),
-        A("shelfgoods", 160, 120, 40, 260, { zone: "wall" }),
-        A("calendar", 28, 36, 48, 440, { zone: "wall" }),
-        A("fan", 20, 20, 18, 250, { zone: "wall" }),
-        A("sack", 18, 22, floor, avoidL),
-        A("sack", 18, 22, floor - 6, avoidL + 16),
-        A("jar", 20, 26, floor, 448),
-      ];
+      return shopShelves("shelfgoods", [
+        A("sack", 18, 22, floorSit(22), avoidL),
+        A("sack", 18, 22, floorSit(22), avoidL + 20),
+        A("jar", 20, 26, floorSit(26), 448),
+        A("calendar", 28, 36, eye, 400, { zone: "wall" }),
+      ]);
     case "noodle":
       return [
-        A("shelfgoods", 100, 100, 44, 90, { zone: "wall" }),
+        A("shelfgoods", 110, 100, 36, Math.max(avoidL, 72), { zone: "wall" }),
         A("stove", 80, 32, mid, 200, { zone: "wall" }),
-        A("table", 64, 18, floor, 300),
-        A("stool", 12, 16, floor + 2, 292),
-        A("stool", 12, 16, floor + 2, 356),
-        A("table", 64, 18, floor, 400),
-        A("stool", 12, 16, floor + 2, 392),
-        A("stool", 12, 16, floor + 2, 456),
-        A("calendar", 28, 36, 44, 440, { zone: "wall" }),
-        A("fan", 20, 20, 18, 280, { zone: "wall" }),
-        A("plant", 14, 20, floor, 460),
+        A("rug", 70, 12, IH - FLOOR_H - 6, 300, { zone: "floor" }),
+        A("table", 64, 16, floorSit(16), 300),
+        A("stool", 12, 16, floorSit(16), 292),
+        A("stool", 12, 16, floorSit(16), 356),
+        A("table", 64, 16, floorSit(16), 400),
+        A("stool", 12, 16, floorSit(16), 392),
+        A("stool", 12, 16, floorSit(16), 456),
+        A("menu", 70, 28, 14, 300, { zone: "wall" }),
+        A("poster", 26, 34, eye, 430, { zone: "wall" }),
+        A("fan", 20, 20, 16, 260, { zone: "wall" }),
+        A("plant", 14, 20, floorSit(20), 464),
       ];
     case "roti":
       return [
-        A("stove", 70, 32, mid, 96, { zone: "wall" }),
+        A("stove", 70, 32, mid, Math.max(avoidL, 90), { zone: "wall" }),
         A("urn", 14, 22, mid - 6, 176, { zone: "wall" }),
         A("urn", 14, 22, mid - 6, 196, { zone: "wall" }),
         A("cabinet", 50, 40, mid, 230, { zone: "wall" }),
-        A("table", 56, 16, floor, 300),
-        A("stool", 12, 16, floor + 2, 292),
-        A("stool", 12, 16, floor + 2, 348),
-        A("table", 56, 16, floor, 390),
-        A("stool", 12, 16, floor + 2, 384),
-        A("stool", 12, 16, floor + 2, 438),
-        A("fan", 20, 20, 18, 260, { zone: "wall" }),
-        A("plant", 14, 20, floor, 456),
+        A("shelfgoods", 90, 80, 40, 300, { zone: "wall" }),
+        A("table", 56, 16, floorSit(16), 300),
+        A("stool", 12, 16, floorSit(16), 292),
+        A("stool", 12, 16, floorSit(16), 348),
+        A("table", 56, 16, floorSit(16), 400),
+        A("stool", 12, 16, floorSit(16), 392),
+        A("stool", 12, 16, floorSit(16), 448),
+        A("menu", 70, 28, 14, 240, { zone: "wall" }),
+        A("plant", 14, 20, floorSit(20), 464),
       ];
     case "cafe":
       return [
-        A("cabinet", 56, 40, mid, 96, { zone: "wall" }),
-        A("urn", 14, 22, mid - 8, 160, { zone: "wall" }),
-        A("plant", 14, 20, 80, 420, { zone: "wall" }),
-        A("table", 40, 16, floor, 260),
-        A("chair", 14, 22, floor - 8, 248),
-        A("chair", 14, 22, floor - 8, 292),
-        A("table", 40, 16, floor, 350),
-        A("chair", 14, 22, floor - 8, 338),
-        A("chair", 14, 22, floor - 8, 382),
-        A("table", 40, 16, floor, 430),
-        A("chair", 14, 22, floor - 8, 420),
-        A("plant", 14, 20, floor, 460),
+        A("shelfgoods", 100, 96, 36, Math.max(avoidL, 80), { zone: "wall" }),
+        A("urn", 14, 22, mid, 200, { zone: "wall" }),
+        A("cabinet", 44, 40, mid, 230, { zone: "wall" }),
+        A("table", 56, 16, floorSit(16), 300),
+        A("chair", 14, 22, floorSit(22), 292),
+        A("chair", 14, 22, floorSit(22), 348),
+        A("table", 56, 16, floorSit(16), 400),
+        A("chair", 14, 22, floorSit(22), 392),
+        A("chair", 14, 22, floorSit(22), 448),
+        A("poster", 26, 34, eye, 430, { zone: "wall" }),
+        A("plant", 14, 20, floorSit(20), 464),
       ];
     case "gold":
       return [
-        A("goldcase", 110, 56, 64, 96, { zone: "wall" }),
-        A("goldcase", 110, 56, 64, 230, { zone: "wall" }),
-        A("goldcase", 80, 48, 80, 360, { zone: "wall" }),
-        A("safe", 40, 44, mid, 430, { zone: "wall" }),
-        A("scale", 18, 18, mid + 8, 200, { zone: "wall" }),
-        A("calendar", 28, 36, 44, 444, { zone: "wall" }),
+        A("goldcase", 90, 50, mid, Math.max(avoidL, 80), { zone: "wall" }),
+        A("goldcase", 90, 50, mid, 190, { zone: "wall" }),
+        A("goldcase", 80, 36, floorSit(36), 80),
+        A("goldcase", 80, 36, floorSit(36), 300),
+        A("safe", 44, 54, mid, 400, { zone: "wall" }),
+        A("poster", 26, 34, eye, 360, { zone: "wall" }),
+        A("plant", 14, 20, floorSit(20), 464),
       ];
     case "clothes":
       return [
-        A("rack", 32, 100, 50, 96, { zone: "wall" }),
-        A("rack", 32, 100, 50, 160, { zone: "wall" }),
-        A("rack", 32, 100, 50, 224, { zone: "wall" }),
-        A("rack", 32, 100, 50, 300, { zone: "wall" }),
-        A("rack", 32, 100, 50, 364, { zone: "wall" }),
-        A("cabinet", 44, 40, mid, 420, { zone: "wall" }),
-        A("plant", 14, 20, floor, 456),
+        A("rack", 30, 100, 40, Math.max(avoidL, 80), { zone: "wall" }),
+        A("rack", 30, 100, 40, 130, { zone: "wall" }),
+        A("rack", 30, 100, 40, 300, { zone: "wall" }),
+        A("shelfgoods", 80, 80, 44, 180, { zone: "wall" }),
+        A("cabinet", 50, 40, mid, 400, { zone: "wall" }),
+        A("poster", 26, 34, eye, 360, { zone: "wall" }),
+        A("plant", 14, 20, floorSit(20), 464),
       ];
     case "stationery":
       return [
-        A("papershelf", 140, 120, 40, 90, { zone: "wall" }),
-        A("papershelf", 130, 120, 40, 250, { zone: "wall" }),
-        A("cabinet", 44, 40, mid, 400, { zone: "wall" }),
-        A("calendar", 28, 36, 44, 444, { zone: "wall" }),
-        A("plant", 14, 20, floor, 456),
-      ];
-    case "house_thai":
-      return [
-        A("cabinet", 56, 56, mid - 8, 380, { zone: "wall" }),
-        A("mat", 90, 26, floor + 2, 200),
-        A("lowtable", 56, 10, floor - 6, 216),
-        A("vase", 14, 20, mid + 16, 170, { zone: "wall" }),
-        A("vase", 14, 20, mid + 16, 340, { zone: "wall" }),
-        A("plant", 14, 20, floor, 456),
-        A("fan", 20, 20, 18, 250, { zone: "wall" }),
-      ];
-    case "house_modern":
-      return [
-        A("tv", 56, 34, 70, 250, { zone: "wall" }),
-        A("cabinet", 48, 40, mid, 400, { zone: "wall" }),
-        A("sofa", 110, 28, floor - 6, 180),
-        A("lowtable", 48, 10, floor, 210),
-        A("plant", 14, 20, floor, 150),
-        A("plant", 14, 20, floor, 456),
-      ];
-    case "house_teal":
-      return [
-        A("cabinet", 50, 50, mid, 380, { zone: "wall" }),
-        A("mat", 80, 24, floor + 2, 200),
-        A("lowtable", 50, 10, floor - 4, 214),
-        A("vase", 14, 20, mid + 12, 160, { zone: "wall" }),
-        A("plant", 14, 20, floor, 150),
-        A("plant", 14, 20, floor, 456),
-      ];
-    case "house_kampung":
-      return [
-        A("cabinet", 52, 48, mid, 380, { zone: "wall" }),
-        A("mat", 90, 26, floor + 2, 190),
-        A("lowtable", 54, 10, floor - 4, 208),
-        A("plant", 14, 20, floor, 456),
-        A("fan", 20, 20, 18, 230, { zone: "wall" }),
-        A("vase", 14, 20, mid + 14, 160, { zone: "wall" }),
-      ];
-    case "house_chinese":
-      return [
-        A("screen", 54, 100, 48, 400, { zone: "wall" }),
-        A("cabinet", 44, 40, mid, 96, { zone: "wall" }),
-        A("sofa", 110, 28, floor - 6, 180),
-        A("lowtable", 50, 10, floor, 210),
-        A("vase", 14, 20, mid + 10, 150, { zone: "wall" }),
-        A("vase", 14, 20, mid + 10, 340, { zone: "wall" }),
-        A("plant", 14, 20, floor, 456),
+        A("papershelf", 110, 110, 36, Math.max(avoidL, 80), { zone: "wall" }),
+        A("papershelf", 110, 110, 36, 220, { zone: "wall" }),
+        A("shelfgoods", 80, 80, 44, 350, { zone: "wall" }),
+        A("poster", 26, 34, eye, 440, { zone: "wall" }),
+        A("plant", 14, 20, floorSit(20), 464),
       ];
     case "hospital":
       return [
-        A("waiting", 16, 20, floor, 80),
-        A("waiting", 16, 20, floor, 104),
-        A("waiting", 16, 20, floor, 128),
-        A("waiting", 16, 20, floor, 152),
-        A("plant", 14, 20, floor, 176),
-        A("privacy", 28, 90, 70, 300, { zone: "wall" }),
-        A("bed", 96, 34, floor - 10, 340),
-        A("filing", 32, 54, mid, 444, { zone: "wall" }),
-        A("calendar", 28, 36, 44, 250, { zone: "wall" }),
+        A("bench", 88, 24, floorSit(24), Math.max(avoidL, 70)),
+        A("plant", 14, 20, floorSit(20), 170),
+        A("poster", 28, 36, eye, 200, { zone: "wall" }),
+        A("poster", 28, 36, eye, 240, { zone: "wall" }),
+        A("calendar", 28, 36, eye, 280, { zone: "wall" }),
+        A("privacy", 36, 90, dadoTop - 86, 300, { zone: "wall" }),
+        A("bed", 96, 28, floorSit(28), 340),
+        A("iv", 12, 70, dadoTop - 66, 430, { zone: "wall" }),
+        A("medicine", 48, 60, mid - 10, 430, { zone: "wall" }),
+        A("plant", 14, 20, floorSit(20), 464),
       ];
     case "police":
       return [
-        A("waiting", 16, 20, floor, 80),
-        A("waiting", 16, 20, floor, 108),
-        A("waiting", 16, 20, floor, 136),
-        A("notice", 70, 56, 48, 250, { zone: "wall" }),
+        A("bench", 72, 24, floorSit(24), Math.max(avoidL, 70)),
+        A("notice", 80, 56, eye - 8, 250, { zone: "wall" }),
+        A("poster", 26, 34, eye, 200, { zone: "wall" }),
         A("filing", 40, 58, mid, 350, { zone: "wall" }),
         A("cabinet", 44, 44, mid, 420, { zone: "wall" }),
-        A("plant", 14, 20, floor, 456),
+        A("plant", 14, 20, floorSit(20), 464),
       ];
     case "post":
       return [
-        A("pigeon", 110, 70, 48, 90, { zone: "wall" }),
-        A("pigeon", 80, 60, 56, 230, { zone: "wall" }),
-        A("parcel", 20, 16, floor, 90),
-        A("parcel", 24, 18, floor, 114),
-        A("parcel", 18, 14, floor, 142),
-        A("parcel", 22, 16, floor, 320),
-        A("parcel", 16, 14, floor, 348),
-        A("scale", 18, 18, mid, 240, { zone: "wall" }),
+        A("pigeon", 120, 70, 40, Math.max(avoidL, 80), { zone: "wall" }),
+        A("pigeon", 90, 60, 48, 230, { zone: "wall" }),
+        A("parcel", 20, 16, floorSit(16), 90),
+        A("parcel", 24, 18, floorSit(18), 114),
+        A("parcel", 18, 14, floorSit(14), 142),
+        A("parcel", 22, 16, floorSit(16), 320),
+        A("parcel", 16, 14, floorSit(14), 348),
+        A("scale", 18, 18, mid, 250, { zone: "wall" }),
         A("filing", 36, 52, mid, 430, { zone: "wall" }),
+        A("poster", 26, 34, eye, 400, { zone: "wall" }),
       ];
     case "bank":
       return [
-        A("waiting", 16, 20, floor, 80),
-        A("waiting", 16, 20, floor, 108),
-        A("waiting", 16, 20, floor, 136),
-        A("queue", 4, 30, floor - 8, 200),
-        A("queue", 4, 30, floor - 8, 240),
-        A("queue", 4, 30, floor - 8, 280),
-        A("plant", 14, 20, floor, 320),
+        A("bench", 72, 24, floorSit(24), Math.max(avoidL, 70)),
+        A("teller", 120, 44, mid, cx - 10, { zone: "wall" }),
+        A("queuedisp", 36, 22, 44, cx + 40, { zone: "wall" }),
+        A("plant", 14, 20, floorSit(20), 300),
         A("safe", 44, 54, mid, 400, { zone: "wall" }),
         A("filing", 32, 50, mid, 444, { zone: "wall" }),
-        A("notice", 60, 48, 50, 250, { zone: "wall" }),
+        A("poster", 28, 36, eye, 250, { zone: "wall" }),
       ];
     case "district":
       return [
-        A("waiting", 16, 20, floor, 80),
-        A("waiting", 16, 20, floor, 108),
-        A("waiting", 16, 20, floor, 136),
-        A("waiting", 16, 20, floor, 164),
-        A("queue", 4, 30, floor - 8, 220),
-        A("queue", 4, 30, floor - 8, 260),
-        A("notice", 80, 58, 46, 300, { zone: "wall" }),
+        A("bench", 80, 24, floorSit(24), Math.max(avoidL, 70)),
+        A("bench", 60, 24, floorSit(24), 170),
+        A("teller", 130, 44, mid, cx - 8, { zone: "wall" }),
+        A("queuedisp", 36, 22, 44, cx + 50, { zone: "wall" }),
+        A("notice", 80, 56, eye - 8, 300, { zone: "wall" }),
         A("filing", 36, 54, mid, 430, { zone: "wall" }),
-        A("plant", 14, 20, floor, 456),
+        A("plant", 14, 20, floorSit(20), 464),
       ];
     case "office":
       return [
-        A("desk", 70, 24, mid + 4, 90, { zone: "wall" }),
+        A("desk", 70, 24, mid + 4, Math.max(avoidL, 80), { zone: "wall" }),
+        A("chair", 14, 22, floorSit(22), 100),
         A("desk", 70, 24, mid + 4, 200, { zone: "wall" }),
-        A("desk", 70, 24, mid + 4, 310, { zone: "wall" }),
-        A("chair", 14, 22, floor - 6, 110),
-        A("chair", 14, 22, floor - 6, 220),
-        A("chair", 14, 22, floor - 6, 330),
-        A("filing", 36, 54, mid, 400, { zone: "wall" }),
-        A("watercooler", 16, 32, mid, 440, { zone: "wall" }),
-        A("plant", 14, 20, floor, 456),
+        A("chair", 14, 22, floorSit(22), 220),
+        A("desk", 70, 24, mid + 4, 320, { zone: "wall" }),
+        A("chair", 14, 22, floorSit(22), 340),
+        A("filing", 36, 54, mid, 410, { zone: "wall" }),
+        A("watercooler", 16, 32, mid, 450, { zone: "wall" }),
+        A("poster", 28, 36, eye, 280, { zone: "wall" }),
+        A("plant", 14, 20, floorSit(20), 464),
       ];
+    default:
+      break;
   }
-}
 
-function dadoFor(type: RoomType): "tile" | "wood" | "none" {
-  if (type.startsWith("house")) return "wood";
-  if (type === "hospital" || type === "bank" || type === "office" || type === "police" || type === "district") return "tile";
-  return "tile";
-}
-
-function dadoHex(type: RoomType): string | undefined {
-  switch (type) {
-    case "hospital": return "#9ab8bc";
-    case "police": return "#6a88a4";
-    case "bank": return "#8aa090";
-    case "office": return "#8a8e96";
-    case "district": return "#8a9a8a";
-    case "gold": return "#8a3030";
-    case "cafe": return "#6a8a6a";
-    case "roti": return "#5a8a6a";
-    default: return undefined;
+  // houses — layout follows the seeded room kind
+  if (kind === "kitchen") {
+    const base = [
+      A("stove", 80, 32, mid, Math.max(avoidL, 90), { zone: "wall" }),
+      A("shelfgoods", 100, 80, 44, 200, { zone: "wall" }),
+      A("cabinet", 50, 44, mid, 320, { zone: "wall" }),
+      A("jar", 20, 26, floorSit(26), 140),
+      A("table", 64, 16, floorSit(16), 300),
+      A("stool", 12, 16, floorSit(16), 292),
+      A("stool", 12, 16, floorSit(16), 356),
+      A("calendar", 28, 36, eye, 400, { zone: "wall" }),
+      A("plant", 14, 20, floorSit(20), 464),
+    ];
+    if (type === "house_kampung") base.push(A("jar", 20, 26, floorSit(26), 170));
+    return base;
   }
-}
-
-function windowCount(type: RoomType, rng: () => number): number {
-  if (type.startsWith("house")) return 2 + ((rng() * 2) | 0);
-  if (type === "gold") return 0;
-  return 1 + ((rng() * 2) | 0);
-}
-
-function lightCount(type: RoomType, rng: () => number): number {
-  if (type === "gold" || type === "office") return 3 + ((rng() * 2) | 0);
-  return 2 + ((rng() * 2) | 0);
+  if (kind === "bedroom") {
+    return [
+      A("bed", 110, 28, floorSit(28), 200),
+      A("cabinet", 44, 44, mid, Math.max(avoidL, 90), { zone: "wall" }),
+      A("cabinet", 36, 40, mid, 400, { zone: "wall" }),
+      A("mat", 80, 12, IH - FLOOR_H - 6, 220, { zone: "floor" }),
+      A("poster", 26, 34, eye, 160, { zone: "wall" }),
+      A("fan", 20, 20, 16, 300, { zone: "wall" }),
+      ...(type === "house_chinese" ? [A("photo", 22, 26, eye, 360, { zone: "wall" }), A("photo", 22, 26, eye, 390, { zone: "wall" })] : []),
+      A("plant", 14, 20, floorSit(20), 464),
+    ];
+  }
+  // living room (default)
+  const living = [
+    A("rug", 120, 14, IH - FLOOR_H - 6, 200, { zone: "floor" }),
+    A("sofa", 110, 28, floorSit(28), 200),
+    A("lowtable", 50, 10, floorSit(10), 230),
+    A("cabinet", 50, 40, mid, Math.max(avoidL, 80), { zone: "wall" }),
+    A("tv", 44, 28, mid - 8, 90, { zone: "wall" }),
+    A("fan", 20, 20, 16, 300, { zone: "wall" }),
+    A("plant", 14, 20, floorSit(20), 464),
+  ];
+  if (type === "house_thai") {
+    living.push(A("mat", 90, 12, IH - FLOOR_H - 8, 200, { zone: "floor" }));
+    living.push(A("jar", 20, 26, floorSit(26), 160));
+  }
+  if (type === "house_kampung" || type === "house_teal") {
+    living.push(A("chair", 14, 22, floorSit(22), 330));
+    living.push(A("chair", 14, 22, floorSit(22), 360));
+  }
+  if (type === "house_chinese") {
+    living.push(A("screen", 54, 100, 48, 400, { zone: "wall" }));
+    living.push(A("photo", 22, 26, eye, 160, { zone: "wall" }));
+    living.push(A("photo", 22, 26, eye, 190, { zone: "wall" }));
+    living.push(A("photo", 26, 30, eye, 220, { zone: "wall" }));
+    living.push(A("vase", 14, 20, mid + 10, 150, { zone: "wall" }));
+    living.push(A("vase", 14, 20, mid + 10, 340, { zone: "wall" }));
+  }
+  if (type === "house_modern") {
+    living.push(A("poster", 28, 36, eye, 360, { zone: "wall" }));
+    living.push(A("desk", 70, 24, mid, 380, { zone: "wall" }));
+  }
+  return living;
 }
 
 function drawCounter(type: RoomType, w: number, h: number, seed: number): { img: RgbaImage; marks: Uint8Array } {
@@ -726,6 +952,7 @@ function drawCounter(type: RoomType, w: number, h: number, seed: number): { img:
   return { img, marks };
 }
 
+
 export function generateInterior(opts: GenerateOptions): GeneratedInterior {
   const info = ROOM_INFO[opts.type];
   const seed = opts.seed;
@@ -733,63 +960,59 @@ export function generateInterior(opts: GenerateOptions): GeneratedInterior {
   const width = opts.width ?? DEFAULT_SIZE.width;
   const height = opts.height ?? DEFAULT_SIZE.height;
   const door = doorMeta(opts.door ?? "left", width);
-  const hue = (opts.hue ?? 0) + (rng() * 16 - 8);
-  const windows = windowCount(opts.type, rng);
-  const lights = lightCount(opts.type, rng);
+  const theme = themeFor(opts.type, seed);
+  if (opts.hue) theme.hue += opts.hue;
   const id = opts.id ?? sceneIdFor(opts.type, seed);
   const name = opts.name ?? info.name;
   const halal = opts.halal ?? info.halal;
 
-  const wall = createImage(width, height);
-  const marks = createMarks(width, height);
-  drawShell(wall, marks, {
-    wallHex: info.wall,
-    hue,
-    dado: dadoFor(opts.type),
-    dadoHex: dadoHex(opts.type),
-    type: opts.type,
-    seed,
-    door,
-    windows,
-    lights,
-  });
-
   const used: Array<{ x: number; y: number; w: number; h: number; zone?: Zone }> = [
     { x: door.x - 6, y: DOOR_TOP - 4, w: door.w + 12, h: height - DOOR_TOP + 4, zone: "any" },
   ];
-  // reserve the counter span on the floor only, so wall shelves can still sit behind the clerk
   let counterMeta: CounterMeta | undefined;
   if (info.hasCounter && info.counter) {
     const cw = info.counter.w, ch = info.counter.h;
-    const cx = Math.max(door.x + door.w + 24, Math.min(width - cw - 16, 176));
+    const cx = Math.max(door.x + door.w + 24, Math.min(width - cw - 16, theme.counterX));
     counterMeta = {
       x: cx,
       y: height - ch,
       w: cw,
       h: ch,
       seller: { x: cx + Math.round(cw / 2), y: height },
-      counterTop: 0,
+      counterTop: 8,
     };
     used.push({ x: cx - 8, y: height - 50, w: cw + 16, h: 50, zone: "floor" });
   }
 
-  const items = place(rng, used, furniturePlan(opts.type, door, height, width));
+  const wall = createImage(width, height);
+  const marks = createMarks(width, height);
+  drawShell(wall, marks, {
+    theme,
+    type: opts.type,
+    seed,
+    door,
+    counterX: counterMeta?.x,
+    counterW: counterMeta?.w,
+  });
+
+  const items = place(rng, used, furniturePlan(opts.type, door, height, width, theme));
   drawFurniture(wall, marks, opts.type, items, rng);
 
-  // clock + optional sign
-  wallClock(wall, Math.round(width / 2), 28, 7);
+  const dadoTop = height - FLOOR_H - DADO_H;
+  wallClock(wall, 72 + ((seed * 17) % 40), dadoTop - 16, 8);
   if (info.signKey) {
-    const pal = opts.type === "gold" || opts.type === "noodle" ? RED.slice(1) as Rgb[] : opts.type === "roti" ? GREEN.slice(1) as Rgb[] : opts.type === "hospital" ? GREEN.slice(1) as Rgb[] : opts.type === "police" ? BLUE.slice(1) as Rgb[] : opts.type === "post" ? RED.slice(1) as Rgb[] : TEAK.slice(1) as Rgb[];
+    const pal = opts.type === "gold" || opts.type === "noodle" ? RED.slice(1) as Rgb[]
+      : opts.type === "roti" ? GREEN.slice(1) as Rgb[]
+      : opts.type === "hospital" ? GREEN.slice(1) as Rgb[]
+      : opts.type === "police" ? BLUE.slice(1) as Rgb[]
+      : opts.type === "post" ? RED.slice(1) as Rgb[]
+      : TEAK.slice(1) as Rgb[];
     const text = opts.type === "gold" ? YELLOW[4]! : WHITE;
-    board(wall, info.signKey as ThaiSignKey, Math.round(width * 0.55), 8, pal, text, 8, 3);
+    boardScaled(wall, info.signKey as ThaiSignKey, Math.round(width * 0.55), 10, pal, text, 6, 3, 2, pal[0]);
   }
   if (halal && info.signKey !== "halal") {
-    // small halal plaque, not a religious decoration — just the word ฮาลาล
-    board(wall, "halal", 90, 48, GREEN.slice(1) as Rgb[], WHITE, 4, 2);
+    boardScaled(wall, "halal", 96, dadoTop - 28, GREEN.slice(1) as Rgb[], WHITE, 4, 2, 2);
   }
-
-  // warm interior wash behind shelves (night)
-  markRect(marks, width, 80, 40, width - 120, 80, "interior");
 
   selOutline(wall, 0.28);
   const wallNight = applyNight(wall, marks);
@@ -811,20 +1034,21 @@ export function generateInterior(opts: GenerateOptions): GeneratedInterior {
     name,
     size: { width, height },
     shell: {
-      wall: info.wall,
-      floor: dadoFor(opts.type),
-      dado: dadoHex(opts.type),
+      wall: theme.wallHex,
+      floor: theme.floor,
+      dado: theme.dadoHex,
       door,
-      windows,
-      lights,
+      windows: theme.windows,
+      lights: theme.lights,
     },
     furniture: items,
     counter: counterMeta,
     exit: door,
-    tags: ["interior", "easyinterior", ...info.tags],
+    tags: ["interior", "easyinterior", ...info.tags, ...(theme.roomKind ? [theme.roomKind] : [])],
     ...(halal ? { halal: true } : {}),
     part: partIdFor(opts.type),
     counterPart: counterPartIdFor(opts.type),
+    ...(theme.roomKind ? { roomKind: theme.roomKind } : {}),
   };
 
   return { doc, wall, wallNight, counter, counterNight };

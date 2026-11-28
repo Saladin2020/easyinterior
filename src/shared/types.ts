@@ -106,6 +106,8 @@ export interface InteriorDoc {
   part: string;
   /** Front-layer counter part id, when present. */
   counterPart?: string;
+  /** For houses: which room this seed built. */
+  roomKind?: "living" | "kitchen" | "bedroom";
 }
 
 /** How a street building maps to a generated interior. */

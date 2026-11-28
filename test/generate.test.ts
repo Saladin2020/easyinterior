@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BUILDING_INTERIORS, ROOM_INFO, interiorOf, sceneIdFor } from "../src/shared/catalog.js";
 import { ROOM_TYPES } from "../src/shared/types.js";
-import { generateInterior } from "../src/lib/generate.js";
+import { DEFAULT_SEEDS, generateInterior, houseRoomKind } from "../src/lib/generate.js";
 import { writeAll } from "../src/lib/export.js";
 import { encodePng } from "../src/lib/png.js";
 
@@ -138,6 +138,46 @@ describe("export", () => {
       expect(encodePng(g.wall).length).toBeGreaterThan(100);
     } finally {
       await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+function meanAbsDiff(a: Uint8Array, b: Uint8Array): number {
+  let s = 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) s += Math.abs(a[i]! - b[i]!);
+  return s / n;
+}
+
+describe("seed variety", () => {
+  it("paints clearly different rooms for seeds 1, 2, 7 and 13 of the same type", () => {
+    for (const type of ["noodle", "hospital", "house_thai", "bank"] as const) {
+      const rooms = DEFAULT_SEEDS.map((seed) => generateInterior({ type, seed }));
+      for (let i = 0; i < rooms.length; i++) {
+        for (let j = i + 1; j < rooms.length; j++) {
+          const d = meanAbsDiff(rooms[i]!.wall.data, rooms[j]!.wall.data);
+          expect(d, `${type} seed ${DEFAULT_SEEDS[i]} vs ${DEFAULT_SEEDS[j]}`).toBeGreaterThan(6);
+        }
+      }
+    }
+  });
+
+  it("varies house room kind across the default seeds (living, kitchen, bedroom)", () => {
+    const kinds = DEFAULT_SEEDS.map((seed) => houseRoomKind("house_thai", seed));
+    expect(new Set(kinds).size).toBeGreaterThanOrEqual(3);
+    expect(kinds).toContain("living");
+    expect(kinds).toContain("kitchen");
+    expect(kinds).toContain("bedroom");
+    const c = generateInterior({ type: "house_chinese", seed: 1 });
+    expect(c.doc.furniture.some((p) => p.id === "photo")).toBe(true);
+    expect(c.doc.furniture.some((p) => p.id === "altar" || p.id === "shrine")).toBe(false);
+  });
+
+  it("puts the hospital set-pieces in the room", () => {
+    const g = generateInterior({ type: "hospital", seed: 1 });
+    const ids = new Set(g.doc.furniture.map((p) => p.id));
+    for (const id of ["bench", "bed", "privacy", "medicine", "poster"]) {
+      expect(ids.has(id), id).toBe(true);
     }
   });
 });

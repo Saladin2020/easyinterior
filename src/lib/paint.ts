@@ -388,3 +388,87 @@ export function applyNight(day: RgbaImage, marks: Uint8Array): RgbaImage {
   }
   return img;
 }
+
+/** Trim empty columns from a Thai sign bitmap, then stamp it at `scale` (default 2× for legibility). */
+export function signTextScaled(
+  img: RgbaImage,
+  key: ThaiSignKey,
+  x: number,
+  y: number,
+  c: Rgb,
+  shadow?: Rgb,
+  scale = 2,
+): { w: number; h: number } {
+  const s = THAI_SIGNS[key];
+  let x0 = s.width, x1 = 0;
+  for (let row = 0; row < s.height; row++) {
+    const line = s.rows[row] ?? "";
+    for (let col = 0; col < s.width; col++) {
+      if (line[col] === "#") { if (col < x0) x0 = col; if (col > x1) x1 = col; }
+    }
+  }
+  if (x1 < x0) return { w: 0, h: 0 };
+  const tw = x1 - x0 + 1, th = s.height;
+  for (let row = 0; row < th; row++) {
+    const line = s.rows[row] ?? "";
+    for (let col = x0; col <= x1; col++) {
+      if (line[col] !== "#") continue;
+      for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) {
+        if (shadow) setPx(img, x + (col - x0) * scale + dx + 1, y + row * scale + dy + 1, shadow);
+        setPx(img, x + (col - x0) * scale + dx, y + row * scale + dy, c);
+      }
+    }
+  }
+  return { w: tw * scale, h: th * scale };
+}
+
+export function boardScaled(
+  img: RgbaImage,
+  key: ThaiSignKey,
+  cx: number,
+  y: number,
+  pal: Rgb[],
+  text: Rgb,
+  padX = 5,
+  padY = 3,
+  scale = 2,
+  shadow?: Rgb,
+): { x: number; w: number; h: number } {
+  const s = THAI_SIGNS[key];
+  let x0 = s.width, x1 = 0;
+  for (let row = 0; row < s.height; row++) {
+    const line = s.rows[row] ?? "";
+    for (let col = 0; col < s.width; col++) {
+      if (line[col] === "#") { if (col < x0) x0 = col; if (col > x1) x1 = col; }
+    }
+  }
+  const tw = Math.max(0, x1 - x0 + 1) * scale;
+  const th = s.height * scale;
+  const w = tw + padX * 2;
+  const h = th + padY * 2;
+  const x = Math.round(cx - w / 2);
+  bevel(img, x, y, w, h, pal, 2);
+  signTextScaled(img, key, x + padX, y + padY, text, shadow, scale);
+  return { x, w, h };
+}
+
+/** Soft oval — rugs, light pools, furniture shadows. */
+export function oval(img: RgbaImage, cx: number, cy: number, rx: number, ry: number, pal: Rgb[], t = 0.55, noise = 0.2): void {
+  for (let y = cy - ry; y <= cy + ry; y++) for (let x = cx - rx; x <= cx + rx; x++) {
+    const nx = (x - cx) / Math.max(1, rx), ny = (y - cy) / Math.max(1, ry);
+    if (nx * nx + ny * ny <= 1) setPx(img, x, y, pick(pal, t - (nx * nx + ny * ny) * 0.2, x, y, noise));
+  }
+}
+
+/** Darken a low ellipse under a piece of furniture (grounded shadow). */
+export function groundShadow(img: RgbaImage, x: number, bottom: number, w: number, amt = 0.32): void {
+  const cx = x + (w >> 1), rx = Math.max(6, Math.round(w * 0.48)), ry = 3;
+  for (let yy = bottom - 1; yy <= bottom + ry; yy++) for (let xx = cx - rx; xx <= cx + rx; xx++) {
+    const nx = (xx - cx) / rx, ny = (yy - bottom) / Math.max(1, ry);
+    if (nx * nx + ny * ny > 1) continue;
+    const p = getPx(img, xx, yy);
+    if (!p || p[3] === 0) continue;
+    const k = 1 - amt * (1 - (nx * nx + ny * ny));
+    setPx(img, xx, yy, [Math.round(p[0] * k), Math.round(p[1] * k), Math.round(p[2] * k)], p[3]);
+  }
+}
