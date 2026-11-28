@@ -23,13 +23,18 @@ function blit(dst: RgbaImage, src: RgbaImage, x0: number, y0: number): void {
     setPx(dst, x0 + x, y0 + y, [src.data[i]!, src.data[i + 1]!, src.data[i + 2]!], src.data[i + 3]!);
   }
 }
-/** Wall + front counter, for contact sheets and stills (the in-game scene still layers them). */
+/** Wall + floor apron + front counter, for contact sheets and stills (the in-game scene still layers them). */
 export function composePreview(g: GeneratedInterior, night = false): RgbaImage {
-  const img = copyImg(night ? g.wallNight : g.wall);
+  const wall = night ? g.wallNight : g.wall;
+  const floor = night ? (g.floorNight ?? g.floor) : g.floor;
+  const img = createImage(wall.width, wall.height + (floor?.height ?? 0));
+  blit(img, wall, 0, 0);
+  if (floor) blit(img, floor, 0, wall.height);
   const c = night ? (g.counterNight ?? g.counter) : g.counter;
   if (c && g.doc.counter) blit(img, c, g.doc.counter.x, g.doc.counter.y);
   return img;
 }
+void copyImg;
 
 
 function partJson(opts: {
@@ -110,6 +115,29 @@ export async function writeParts(outDir: string, g: GeneratedInterior): Promise<
     );
     counter = dir;
   }
+  if (g.floor && g.doc.floorPart) {
+    const dir = path.join(outDir, "parts", "props", g.doc.floorPart);
+    await mkdir(dir, { recursive: true });
+    await writePng(path.join(dir, "prop.png"), g.floor);
+    await writePng(path.join(dir, "night.png"), g.floorNight ?? g.floor);
+    await writeFile(
+      path.join(dir, "part.json"),
+      JSON.stringify(
+        partJson({
+          id: g.doc.floorPart,
+          name: `${g.doc.name.en} floor (front apron)`,
+          width: g.floor.width,
+          height: g.floor.height,
+          layer: "front",
+          base: "#8c5630",
+          tags: ["floor", "interior", "easyinterior", ...g.doc.tags.filter((t) => t !== "interior")],
+          category: "decor",
+        }),
+        null,
+        2,
+      ) + "\n",
+    );
+  }
   return { wall: wallDir, counter };
 }
 
@@ -120,6 +148,7 @@ export function sceneDoc(g: GeneratedInterior): Record<string, unknown> {
   const solid = "#".repeat(wTiles);
   const tiles = [...Array(hTiles - GROUND_TILES).fill(empty), ...Array(GROUND_TILES).fill(solid)];
   const props: Array<Record<string, unknown>> = [{ part: g.doc.part, x: 0, y: g.doc.size.height }];
+  if (g.floor && g.doc.floorPart) props.push({ part: g.doc.floorPart, x: 0, y: g.doc.size.height + g.floor.height });
   if (g.doc.counter && g.doc.counterPart) props.push({ part: g.doc.counterPart, x: g.doc.counter.x, y: g.doc.size.height });
   return {
     format: "easyscene/1",
@@ -204,6 +233,18 @@ function pixiJson(g: GeneratedInterior, night: boolean): Record<string, unknown>
       layer: "back",
     },
   ];
+  if (g.floor && g.doc.floorPart) {
+    props.push({
+      part: g.doc.floorPart,
+      image: night ? `props/${g.doc.floorPart}_night.png` : `props/${g.doc.floorPart}.png`,
+      x: 0,
+      y: g.doc.size.height,
+      width: g.floor.width,
+      height: g.floor.height,
+      flipX: false,
+      layer: "front",
+    });
+  }
   if (g.doc.counter && g.doc.counterPart && g.counter) {
     props.push({
       part: g.doc.counterPart,
@@ -266,6 +307,10 @@ export async function writePixi(outDir: string, g: GeneratedInterior): Promise<s
     await writePng(path.join(dir, "props", `${g.doc.counterPart}.png`), g.counter);
     await writePng(path.join(dir, "props", `${g.doc.counterPart}_night.png`), g.counterNight ?? g.counter);
   }
+  if (g.floor && g.doc.floorPart) {
+    await writePng(path.join(dir, "props", `${g.doc.floorPart}.png`), g.floor);
+    await writePng(path.join(dir, "props", `${g.doc.floorPart}_night.png`), g.floorNight ?? g.floor);
+  }
   await writePng(path.join(dir, "layers", "0_bg_sky_day.png"), makeSky(false));
   await writePng(path.join(dir, "layers", "0_bg_sky_night.png"), makeSky(true));
   await writePng(path.join(dir, "tileset.png"), makeTileset());
@@ -291,11 +336,17 @@ export async function writeGodot(outDir: string, g: GeneratedInterior): Promise<
   }
   const floorY = g.doc.size.height;
   const seller = g.doc.counter?.seller;
+  const hasApron = Boolean(g.floor && g.doc.floorPart);
+  if (hasApron) {
+    await writePng(path.join(dir, "assets", `${g.doc.floorPart}.png`), g.floor!);
+    await writePng(path.join(dir, "assets", `${g.doc.floorPart}_night.png`), g.floorNight ?? g.floor!);
+  }
   const lines = [
-    `[gd_scene load_steps=${g.counter ? 3 : 2} format=3]`,
+    `[gd_scene load_steps=${2 + (g.counter ? 1 : 0) + (hasApron ? 1 : 0)} format=3]`,
     "",
     `[ext_resource type="Texture2D" path="res://assets/${g.doc.part}.png" id="1_wall"]`,
     g.counter && g.doc.counterPart ? `[ext_resource type="Texture2D" path="res://assets/${g.doc.counterPart}.png" id="2_counter"]` : "",
+    hasApron ? `[ext_resource type="Texture2D" path="res://assets/${g.doc.floorPart}.png" id="3_floor"]` : "",
     "",
     `[node name="${g.doc.id}" type="Node2D"]`,
     `texture_filter = 0`,
@@ -314,6 +365,17 @@ export async function writeGodot(outDir: string, g: GeneratedInterior): Promise<
     `texture_filter = 0`,
     "",
   ];
+  if (hasApron) {
+    lines.push(
+      `[node name="FloorApron" type="Sprite2D" parent="."]`,
+      `texture = ExtResource("3_floor")`,
+      `centered = false`,
+      `position = Vector2(0, ${floorY})`,
+      `z_index = 1`,
+      `texture_filter = 0`,
+      "",
+    );
+  }
   if (g.counter && g.doc.counter && g.doc.counterPart) {
     lines.push(
       `[node name="Counter" type="Sprite2D" parent="."]`,
@@ -343,6 +405,7 @@ export async function writeGodot(outDir: string, g: GeneratedInterior): Promise<
   await mkdir(path.join(dir, "night", "assets"), { recursive: true });
   await writePng(path.join(dir, "night", "assets", `${g.doc.part}.png`), g.wallNight);
   if (g.counter && g.doc.counterPart) await writePng(path.join(dir, "night", "assets", `${g.doc.counterPart}.png`), g.counterNight ?? g.counter);
+  if (hasApron) await writePng(path.join(dir, "night", "assets", `${g.doc.floorPart}.png`), g.floorNight ?? g.floor!);
   const night = (await import("node:fs/promises")).readFile;
   const tscn = (await night(path.join(dir, `${g.doc.id}.tscn`), "utf8")).replaceAll(`name="${g.doc.id}"`, `name="${g.doc.id}_night"`);
   await writeFile(path.join(dir, `${g.doc.id}_night.tscn`), tscn);

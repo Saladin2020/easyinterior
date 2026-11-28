@@ -53,6 +53,8 @@ export interface DoorMeta {
   /** Left edge of the doorway opening, in scene px. */
   x: number;
   w: number;
+  /** DSK-10: top of the doorway opening (scene px). Optional for older docs. */
+  top?: number;
   side: DoorSide;
   kind: "exit";
 }
@@ -106,6 +108,12 @@ export interface InteriorDoc {
   part: string;
   /** Front-layer counter part id, when present. */
   counterPart?: string;
+  /**
+   * DSK-10: front-layer floor apron part id (`prop_int_<type>_floor`, width × 48),
+   * placed with its bottom at `size.height + 48` so the floor continues in front of the
+   * characters' feet. Optional: older docs / hand-made interiors do not have one.
+   */
+  floorPart?: string;
   /** For houses: which room this seed built. */
   roomKind?: "living" | "kitchen" | "bedroom";
 }
