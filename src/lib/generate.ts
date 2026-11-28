@@ -92,7 +92,7 @@ function layout(groupsIn: Group[], x0: number, x1: number, rng: () => number): P
   return out;
 }
 
-interface WallReq { id: string; w: number; h: number; y: number; variant?: number; must?: boolean }
+interface WallReq { id: string; w: number; h: number; y: number; variant?: number; must?: boolean; /** hang above this floor piece */ above?: string }
 
 interface Plan {
   rightNeed: number;
@@ -235,7 +235,7 @@ function planFor(type: RoomType, theme: RoomTheme, cw: number): Plan {
       all: stilt
         ? [must(F("kitchen", 84, 22, 0)), F("stove", 14, 16, 8), F("jar", 16, 20, 2), must(tableSet("diningtable", "chair", 44, 18, 12, 22, 12)), F("plant", 12, 22, 4)]
         : [must(F("kitchen", 92, 22, 0)), F("fridge", 22, 44, 0), must(tableSet("diningtable", "chair", 46, 18, 12, 22, 12)), F("plant", 12, 24, 4)],
-      wall: [P("wallcabinet", 70, 16, 124, { must: true }), P("calendar", 14, 20, 132), P("clock", 14, 14, 104), ...photos],
+      wall: [P("wallcabinet", 70, 16, 124, { must: true, above: "kitchen" }), P("calendar", 14, 20, 132), P("clock", 14, 14, 104), ...photos],
     };
   }
   if (kind === "bedroom") {
@@ -447,7 +447,8 @@ export function generateInterior(opts: GenerateOptions): GeneratedInterior {
   const stilt = isStilt(type);
   const winPad = stilt ? 15 : type.startsWith("house") ? 8 : 4;
   const windows: number[] = [];
-  const blockWin: Interval[] = [...tallBlocks, { a: 0, b: roomL - 4 }];
+  const anchored = new Set(plan.wall.map((r) => r.above).filter(Boolean));
+  const blockWin: Interval[] = [...tallBlocks, ...pieces.filter((p) => anchored.has(p.id)).map((p) => ({ a: p.x, b: p.x + p.w })), { a: 0, b: roomL - 4 }];
   if (counterMeta) blockWin.push({ a: counterMeta.x, b: counterMeta.x + counterMeta.w });
   const winCands: number[] = [];
   for (let x = roomL; x + WIN_W < roomR - winPad; x += 2) {
@@ -481,6 +482,13 @@ export function generateInterior(opts: GenerateOptions): GeneratedInterior {
   if (signBox) wallBusy.push({ x: signBox.x - 4, y: signBox.y - 2, w: signBox.w + 8, h: signBox.h + 6 });
   if (counterMeta) wallBusy.push({ x: counterMeta.x, y: FLOOR_BACK - 40, w: counterMeta.w, h: 40 });
   for (const req of plan.wall) {
+    const anchor = req.above ? pieces.find((p) => p.id === req.above) : undefined;
+    if (anchor) {
+      const x = anchor.x + Math.round((anchor.w - req.w) / 2);
+      wallBusy.push({ x: x - 3, y: req.y - 3, w: req.w + 6, h: req.h + 6 });
+      wallPieces.push({ id: req.id, x, y: req.y, w: req.w, h: req.h, d: -1, variant: req.variant ?? 0 });
+      continue;
+    }
     const cands: number[] = [];
     for (let x = roomL; x + req.w < roomR; x += 3) cands.push(x);
     const start = Math.floor(rng() * cands.length);

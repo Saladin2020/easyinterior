@@ -106,7 +106,7 @@ function paintFloorPx(img: RgbaImage, x: number, y: number, mat: FloorMat, pal: 
     if (inMat) {
       const wv = ((Math.floor(xb / 2) + Math.floor(dz * 40)) % 2) === 0;
       const band = Math.floor(xb / 22) % 4 === 0;
-      setPx(img, x, y, pick(band ? shiftRamp(RED, 0) : pal, wv ? 0.5 : 0.68, x, y, 0.15));
+      setPx(img, x, y, pick(pal, band ? (wv ? 0.3 : 0.38) : wv ? 0.55 : 0.7, x, y, 0.12));
       return;
     }
   }

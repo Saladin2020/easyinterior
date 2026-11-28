@@ -152,7 +152,7 @@ export function themeFor(type: RoomType, seed: number): RoomTheme {
   const counterX = counterSlots[pickI(counterSlots.length, type, seed, "cx")]!;
   return {
     wallHex, hue, dado, dadoHex, floor, pattern, lights, windows, counterX,
-    band: !house && pickI(2, type, seed, "band") === 1,
+    band: civicTile && pickI(2, type, seed, "band") === 1,
     roomKind: houseRoomKind(type, seed),
   };
 }
