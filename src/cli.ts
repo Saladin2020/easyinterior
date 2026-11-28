@@ -16,7 +16,7 @@ import { Command } from "commander";
 import { BUILDING_INTERIORS, RESERVED_INTERIOR_PARTS, ROOM_INFO, interiorOf, isRoomType, sceneIdFor } from "./shared/catalog.js";
 import { ROOM_TYPES, type RoomType } from "./shared/types.js";
 import { DEFAULT_SEEDS, generateInterior } from "./lib/generate.js";
-import { contactSheet, writeAll, type ExportPreset } from "./lib/export.js";
+import { composePreview, contactSheet, writeAll, type ExportPreset } from "./lib/export.js";
 import { writePng } from "./lib/png.js";
 
 const VERSION = "0.1.0";
@@ -141,8 +141,8 @@ program
         const g = generateInterior({ type, seed });
         const dest = path.join(out, g.doc.id);
         await writeAll(dest, g, presets);
-        dayImgs.push(g.wall);
-        if (seed === list[0]) nightImgs.push(g.wallNight);
+        dayImgs.push(composePreview(g, false));
+        if (seed === list[0]) nightImgs.push(composePreview(g, true));
         console.log(`  ${g.doc.id}`);
       }
     }

@@ -270,13 +270,13 @@ export function tubeLight(img: RgbaImage, marks: Uint8Array, x: number, y: numbe
 
 export function wallClock(img: RgbaImage, cx: number, cy: number, r: number): void {
   ball(img, cx, cy, r, STEEL);
+  ball(img, cx, cy, Math.max(3, r - 2), CREAM);
   for (let a = 0; a < 12; a++) {
     const rad = (a / 12) * Math.PI * 2;
-    setPx(img, Math.round(cx + Math.sin(rad) * (r - 2)), Math.round(cy - Math.cos(rad) * (r - 2)), STEEL[0]!);
+    setPx(img, Math.round(cx + Math.sin(rad) * (r - 3)), Math.round(cy - Math.cos(rad) * (r - 3)), STEEL[0]!);
   }
-  // 4 o'clock-ish hands
-  for (let k = 1; k < r - 2; k++) setPx(img, cx, cy - k, STEEL[0]!);
-  for (let k = 1; k < r - 4; k++) setPx(img, cx + k, cy + Math.floor(k * 0.3), STEEL[1]!);
+  for (let k = 1; k < r - 3; k++) setPx(img, cx, cy - k, STEEL[0]!);
+  for (let k = 1; k < r - 5; k++) setPx(img, cx + k, cy + Math.floor(k * 0.3), STEEL[1]!);
   setPx(img, cx, cy, RED[3]!);
 }
 
@@ -419,7 +419,22 @@ export function signTextScaled(
       }
     }
   }
-  return { w: tw * scale, h: th * scale };
+  const tws = tw * scale, ths = th * scale;
+  if (scale >= 2) {
+    const copy: Array<[number, number]> = [];
+    for (let row = 0; row < ths; row++) for (let col = 0; col < tws; col++) {
+      const p = getPx(img, x + col, y + row);
+      if (p && p[0] === c[0] && p[1] === c[1] && p[2] === c[2] && p[3] === 255) copy.push([col, row]);
+    }
+    for (const [col, row] of copy) {
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+        const p = getPx(img, x + col + dx, y + row + dy);
+        if (p && p[3] > 200 && p[0] === c[0]) continue;
+        setPx(img, x + col + dx, y + row + dy, c);
+      }
+    }
+  }
+  return { w: tws, h: ths };
 }
 
 export function boardScaled(

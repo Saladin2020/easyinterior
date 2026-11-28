@@ -13,6 +13,25 @@ import { encodePng, writePng } from "./png.js";
 
 export type ExportPreset = "png" | "scene" | "pixi" | "godot" | "parts";
 
+function copyImg(src: RgbaImage): RgbaImage {
+  return { width: src.width, height: src.height, data: new Uint8Array(src.data) };
+}
+function blit(dst: RgbaImage, src: RgbaImage, x0: number, y0: number): void {
+  for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) {
+    const i = (y * src.width + x) * 4;
+    if (src.data[i + 3]! < 8) continue;
+    setPx(dst, x0 + x, y0 + y, [src.data[i]!, src.data[i + 1]!, src.data[i + 2]!], src.data[i + 3]!);
+  }
+}
+/** Wall + front counter, for contact sheets and stills (the in-game scene still layers them). */
+export function composePreview(g: GeneratedInterior, night = false): RgbaImage {
+  const img = copyImg(night ? g.wallNight : g.wall);
+  const c = night ? (g.counterNight ?? g.counter) : g.counter;
+  if (c && g.doc.counter) blit(img, c, g.doc.counter.x, g.doc.counter.y);
+  return img;
+}
+
+
 function partJson(opts: {
   id: string;
   name: string;
@@ -252,8 +271,8 @@ export async function writePixi(outDir: string, g: GeneratedInterior): Promise<s
   await writePng(path.join(dir, "tileset.png"), makeTileset());
   await writeFile(path.join(dir, `${g.doc.id}.pixi.json`), JSON.stringify(pixiJson(g, false), null, 2) + "\n");
   await writeFile(path.join(dir, `${g.doc.id}_night.pixi.json`), JSON.stringify(pixiJson(g, true), null, 2) + "\n");
-  await writePng(path.join(dir, `${g.doc.id}_preview.png`), g.wall);
-  await writePng(path.join(dir, `${g.doc.id}_night_preview.png`), g.wallNight);
+  await writePng(path.join(dir, `${g.doc.id}_preview.png`), composePreview(g, false));
+  await writePng(path.join(dir, `${g.doc.id}_night_preview.png`), composePreview(g, true));
   return dir;
 }
 
@@ -336,8 +355,8 @@ export async function writeAll(outDir: string, g: GeneratedInterior, presets: Ex
   await writeFile(path.join(outDir, `${g.doc.id}.easyinterior.json`), JSON.stringify(g.doc, null, 2) + "\n");
   written.doc = path.join(outDir, `${g.doc.id}.easyinterior.json`);
   if (presets.includes("png")) {
-    await writePng(path.join(outDir, `${g.doc.id}.png`), g.wall);
-    await writePng(path.join(outDir, `${g.doc.id}_night.png`), g.wallNight);
+    await writePng(path.join(outDir, `${g.doc.id}.png`), composePreview(g, false));
+    await writePng(path.join(outDir, `${g.doc.id}_night.png`), composePreview(g, true));
     written.png = path.join(outDir, `${g.doc.id}.png`);
   }
   if (presets.includes("parts")) written.parts = (await writeParts(outDir, g)).wall;

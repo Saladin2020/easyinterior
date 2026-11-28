@@ -277,14 +277,23 @@ function chair(img: RgbaImage, x: number, y: number, pal: Rgb[] = TEAK): void {
 }
 
 function sofa(img: RgbaImage, x: number, y: number, w: number, pal: Rgb[]): void {
-  fillRect(img, x, y + 8, w, 18, pal, (_xx, yy) => 0.5 + (yy - y) / 40, 0.25);
-  // back + arms
-  fillRect(img, x, y, w, 12, pal, () => 0.65, 0.2);
-  fillRect(img, x, y + 6, 6, 20, pal, () => 0.4, 0.2);
-  fillRect(img, x + w - 6, y + 6, 6, 20, pal, () => 0.35, 0.2);
-  // cushions
-  for (let i = 0; i < Math.max(1, Math.floor((w - 14) / 22)); i++) {
-    rect(img, x + 8 + i * 22, y + 10, 18, 10, pal[Math.min(pal.length - 1, 3 + (i % 2))]!);
+  // legs
+  for (const lx of [x + 4, x + w - 6]) {
+    vline(img, lx, y + 24, y + 30, TEAK[1]!);
+    vline(img, lx + 1, y + 24, y + 30, TEAK[2]!);
+  }
+  // back
+  fillRect(img, x + 2, y, w - 4, 14, pal, (_xx, yy) => 0.6 - (yy - y) / 40, 0.2);
+  hline(img, x + 2, x + w - 3, y, pal[pal.length - 1]!);
+  // arms
+  fillRect(img, x, y + 6, 8, 20, pal, () => 0.4, 0.15);
+  fillRect(img, x + w - 8, y + 6, 8, 20, pal, () => 0.35, 0.15);
+  // seat
+  fillRect(img, x + 8, y + 14, w - 16, 12, pal, (_xx, yy) => 0.55 + (yy - y) / 50, 0.2);
+  const n = Math.max(1, Math.floor((w - 16) / 24));
+  for (let i = 0; i < n; i++) {
+    const cx = x + 10 + i * Math.floor((w - 20) / n);
+    bevel(img, cx, y + 12, Math.floor((w - 24) / n), 10, pal, 2);
   }
 }
 
@@ -303,10 +312,21 @@ function plant(img: RgbaImage, x: number, y: number, variant = 0): void {
 }
 
 function bed(img: RgbaImage, x: number, y: number, w: number, pal: Rgb[]): void {
-  fillRect(img, x, y + 8, w, 22, TEAK, () => 0.45, 0.2);
-  fillRect(img, x + 2, y + 4, w - 4, 20, pal, (_xx, yy) => 0.55 + (yy - y) / 50, 0.2);
-  rect(img, x + 4, y, 16, 10, mix(pal[pal.length - 1] ?? WHITE, WHITE, 0.4));
-  hline(img, x + 4, x + 18, y + 9, pal[1]!);
+  // frame + legs
+  fillRect(img, x, y + 10, w, 18, TEAK, () => 0.45, 0.15);
+  vline(img, x + 2, y + 24, y + 30, TEAK[1]!);
+  vline(img, x + w - 3, y + 24, y + 30, TEAK[1]!);
+  // headboard
+  fillRect(img, x, y, 10, 28, TEAK, () => 0.5, 0.15);
+  hline(img, x, x + 9, y, TEAK[4]!);
+  // mattress
+  fillRect(img, x + 10, y + 8, w - 14, 16, pal, (_xx, yy) => 0.6 - (yy - y) / 40, 0.18);
+  hline(img, x + 10, x + w - 5, y + 8, pal[pal.length - 1]!);
+  // pillow
+  bevel(img, x + 12, y + 4, 22, 10, CREAM, 2);
+  // blanket fold
+  fillRect(img, x + 36, y + 10, w - 42, 12, pal, () => 0.45, 0.15);
+  hline(img, x + 36, x + w - 6, y + 10, pal[1]!);
 }
 
 function desk(img: RgbaImage, x: number, y: number, w: number): void {
@@ -357,14 +377,17 @@ function parcel(img: RgbaImage, x: number, y: number, w: number, h: number, vari
 }
 
 function stove(img: RgbaImage, x: number, y: number, w: number): void {
-  fillRect(img, x, y, w, 28, STEEL, (_xx, yy) => 0.45 + (yy - y) / 40, 0.2);
-  // pot
-  ball(img, x + 16, y - 2, 8, ramp("#2a2a2e", "#4a4a52", "#7a7a82"));
-  // steam
-  for (const dx of [-3, 0, 3]) for (let k = 0; k < 8; k++) if (hash(x + dx, y - 8 - k, 3) > 0.4) setPx(img, x + 16 + dx + (k % 2), y - 10 - k, STEEL[4]!, 160);
-  // wok / burner
-  ball(img, x + w - 18, y + 6, 6, STEEL);
-  setPx(img, x + w - 18, y + 6, RED[3]!);
+  fillRect(img, x, y + 8, w, 20, STEEL, (_xx, yy) => 0.4 + (yy - y) / 50, 0.15);
+  hline(img, x, x + w - 1, y + 8, STEEL[4]!);
+  // knobs
+  for (const kx of [x + 8, x + 20]) ball(img, kx, y + 24, 2, STEEL);
+  // burners + pots
+  ball(img, x + 16, y + 6, 8, ramp("#2a2a2e", "#4a4a52", "#7a7a82"));
+  rect(img, x + 12, y - 2, 8, 3, STEEL[1]!); // lid
+  ball(img, x + w - 20, y + 10, 6, STEEL);
+  setPx(img, x + w - 20, y + 10, RED[3]!);
+  // light steam
+  for (let k = 0; k < 5; k++) if (hash(x, y, k) > 0.4) setPx(img, x + 16 + (k % 3) - 1, y - 4 - k, STEEL[4]!, 120);
 }
 
 function urn(img: RgbaImage, x: number, y: number): void {
@@ -375,14 +398,34 @@ function urn(img: RgbaImage, x: number, y: number): void {
 
 function goldCase(img: RgbaImage, marks: Uint8Array, x: number, y: number, w: number, h: number): void {
   bevel(img, x, y, w, h, TEAK, 3);
-  for (let yy = y + 3; yy < y + h - 3; yy++) for (let xx = x + 3; xx < x + w - 3; xx++) {
-    setPx(img, xx, yy, mix(GLASS[3]!, YELLOW[3]!, 0.25));
+  // legs
+  vline(img, x + 3, y + h, y + h + 4, TEAK[1]!);
+  vline(img, x + w - 4, y + h, y + h + 4, TEAK[1]!);
+  const inner = { x: x + 3, y: y + 3, w: w - 6, h: h - 6 };
+  for (let yy = inner.y; yy < inner.y + inner.h; yy++) for (let xx = inner.x; xx < inner.x + inner.w; xx++) {
+    setPx(img, xx, yy, mix(GLASS[3]!, YELLOW[4]!, 0.12 + (yy - inner.y) / 200));
   }
-  markRect(marks, img.width, x + 3, y + 3, w - 6, 8, "light");
-  for (let i = 0; i < Math.floor((w - 10) / 10); i++) {
-    // necklace / ring dots
-    ball(img, x + 8 + i * 10, y + 10, 2, YELLOW);
+  const rows = h > 40 ? 2 : 1;
+  const rh = Math.floor(inner.h / (rows + 0.3));
+  for (let r = 0; r < rows; r++) {
+    const yy = inner.y + 4 + r * rh;
+    hline(img, inner.x, inner.x + inner.w - 1, yy + rh - 6, TEAK[3]!);
+    for (let i = 0; i < Math.floor((w - 12) / 10); i++) {
+      const gx = inner.x + 6 + i * 10;
+      if (i % 3 === 0) {
+        ball(img, gx, yy + 6, 3, YELLOW);
+      } else if (i % 3 === 1) {
+        hline(img, gx - 3, gx + 3, yy + 5, YELLOW[3]!);
+        ball(img, gx, yy + 8, 2, YELLOW);
+      } else {
+        rect(img, gx - 2, yy + 3, 5, 7, YELLOW[2]!);
+        hline(img, gx - 2, gx + 2, yy + 3, YELLOW[4]!);
+      }
+    }
   }
+  // glass highlight
+  for (let k = 0; k < 4; k++) vline(img, inner.x + 2 + k, inner.y + 1, inner.y + inner.h - 2, mix(GLASS[4]!, WHITE, 0.5), 80);
+  markRect(marks, img.width, inner.x, inner.y, inner.w, 6, "light");
 }
 
 function riceSack(img: RgbaImage, x: number, y: number): void {
@@ -547,10 +590,13 @@ function drawFurniture(img: RgbaImage, marks: Uint8Array, type: RoomType, items:
       }
       case "lowtable": teakTable(img, p.x, p.y, p.w, 6); break;
       case "tv": {
-        bevel(img, p.x, p.y, p.w, p.h, STEEL, 1);
-        markScreen(img, p.x + 3, p.y + 3, p.w - 6, p.h - 8);
-        markRect(marks, img.width, p.x + 3, p.y + 3, p.w - 6, p.h - 8, "light");
-        rect(img, p.x + (p.w >> 1) - 4, p.y + p.h - 4, 8, 4, STEEL[2]!);
+        bevel(img, p.x, p.y, p.w, p.h - 4, STEEL, 1);
+        markScreen(img, p.x + 4, p.y + 3, p.w - 8, p.h - 10);
+        markRect(marks, img.width, p.x + 4, p.y + 3, p.w - 8, p.h - 10, "light");
+        // stand
+        rect(img, p.x + (p.w >> 1) - 8, p.y + p.h - 5, 16, 3, STEEL[1]!);
+        rect(img, p.x + (p.w >> 1) - 12, p.y + p.h - 2, 24, 2, STEEL[2]!);
+        setPx(img, p.x + p.w - 5, p.y + p.h - 8, RED[3]!); // power LED
         break;
       }
       case "mat": {
@@ -580,13 +626,20 @@ function drawFurniture(img: RgbaImage, marks: Uint8Array, type: RoomType, items:
         break;
       }
       case "privacy": { // hospital curtain
-        vline(img, p.x, p.y, p.y + p.h, STEEL[3]!);
-        const pal = ramp("#d0e0e8", "#e8f0f4", "#f4f8fa");
-        for (let yy = p.y + 2; yy < p.y + p.h - 4; yy++) for (let xx = p.x + 1; xx < p.x + p.w; xx++) {
-          const wave = Math.sin((yy + p.variant * 5) / 3) * 2;
-          if (xx < p.x + p.w - 2 + wave) setPx(img, xx, yy, pick(pal, 0.5, xx, yy, 0.2));
+        const pal = ramp("#9aa8b0", "#c4d0d8", "#e0e8ec", "#f4f8fa");
+        hline(img, p.x, p.x + p.w, p.y, STEEL[3]!);
+        hline(img, p.x, p.x + p.w, p.y + 1, STEEL[4]!);
+        vline(img, p.x, p.y, p.y + p.h, STEEL[2]!);
+        for (let xx = p.x + 2; xx < p.x + p.w; xx += 5) {
+          // hanging rings
+          setPx(img, xx + 1, p.y + 2, STEEL[4]!);
+          for (let yy = p.y + 3; yy < p.y + p.h - 2; yy++) {
+            const wave = Math.sin((xx + p.variant * 3) / 4) * 2;
+            const px = xx + Math.round(wave);
+            setPx(img, px, yy, pick(pal, 0.4 + ((xx - p.x) % 10) / 20, px, yy, 0.15));
+            setPx(img, px + 1, yy, pick(pal, 0.65, px, yy, 0.1));
+          }
         }
-        hline(img, p.x, p.x + p.w, p.y, STEEL[4]!);
         break;
       }
       case "safe": {
@@ -696,7 +749,7 @@ function furniturePlan(
     case "noodle":
       return [
         A("shelfgoods", 110, 100, 36, Math.max(avoidL, 72), { zone: "wall" }),
-        A("stove", 80, 32, mid, 200, { zone: "wall" }),
+        A("stove", 80, 32, mid, Math.max(avoidL, 80), { zone: "wall" }),
         A("rug", 70, 12, IH - FLOOR_H - 6, 300, { zone: "floor" }),
         A("table", 64, 16, floorSit(16), 300),
         A("stool", 12, 16, floorSit(16), 292),
@@ -704,7 +757,7 @@ function furniturePlan(
         A("table", 64, 16, floorSit(16), 400),
         A("stool", 12, 16, floorSit(16), 392),
         A("stool", 12, 16, floorSit(16), 456),
-        A("menu", 70, 28, 14, 300, { zone: "wall" }),
+        A("menu", 70, 28, eye, 400, { zone: "wall" }),
         A("poster", 26, 34, eye, 430, { zone: "wall" }),
         A("fan", 20, 20, 16, 260, { zone: "wall" }),
         A("plant", 14, 20, floorSit(20), 464),
@@ -722,7 +775,7 @@ function furniturePlan(
         A("table", 56, 16, floorSit(16), 400),
         A("stool", 12, 16, floorSit(16), 392),
         A("stool", 12, 16, floorSit(16), 448),
-        A("menu", 70, 28, 14, 240, { zone: "wall" }),
+        A("menu", 70, 28, eye, 240, { zone: "wall" }),
         A("plant", 14, 20, floorSit(20), 464),
       ];
     case "cafe":
@@ -874,7 +927,9 @@ function furniturePlan(
     A("lowtable", 50, 10, floorSit(10), 230),
     A("cabinet", 50, 40, mid, Math.max(avoidL, 80), { zone: "wall" }),
     A("tv", 44, 28, mid - 8, 90, { zone: "wall" }),
+    A("shelfgoods", 80, 50, 40, 280, { zone: "wall" }),
     A("fan", 20, 20, 16, 300, { zone: "wall" }),
+    A("calendar", 28, 36, eye, 380, { zone: "wall" }),
     A("plant", 14, 20, floorSit(20), 464),
   ];
   if (type === "house_thai") {
@@ -999,7 +1054,7 @@ export function generateInterior(opts: GenerateOptions): GeneratedInterior {
   drawFurniture(wall, marks, opts.type, items, rng);
 
   const dadoTop = height - FLOOR_H - DADO_H;
-  wallClock(wall, 72 + ((seed * 17) % 40), dadoTop - 16, 8);
+  wallClock(wall, Math.max(door.x + door.w + 16, 90 + (seed % 30)), dadoTop - 24, 10);
   if (info.signKey) {
     const pal = opts.type === "gold" || opts.type === "noodle" ? RED.slice(1) as Rgb[]
       : opts.type === "roti" ? GREEN.slice(1) as Rgb[]
