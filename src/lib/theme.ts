@@ -3,11 +3,39 @@ import { ROOM_INFO } from "../shared/catalog.js";
 import type { RoomType } from "../shared/types.js";
 import { seedHash } from "./paint.js";
 
-export const FLOOR_H = 18;
-export const DADO_H = 54;
-export const DOOR_W = 44;
-export const DOOR_X = 12;
-export const DOOR_TOP = 112;
+/**
+ * DSK-10 room geometry (cheated one-point perspective, vanishing point VP_X/VP_Y).
+ * The painted room is ROOM_H (272) tall: the back-wall part keeps the classic 480×224
+ * size (feet line y=224) and the rows below become the front floor apron part.
+ *
+ *   0 … SLAB_FACE        upper-storey cut-away (or exposed roof for stilt houses)
+ *   SLAB_FACE … CEIL_FRONT   slab / beam front face
+ *   CEIL_FRONT … CEIL_BACK   ceiling plane seen from below
+ *   CEIL_BACK … FLOOR_BACK   back wall (dado + baseboard at the bottom)
+ *   FLOOR_BACK … FLOOR_FRONT floor plane; characters stand at 224
+ *   FLOOR_FRONT … +FACE_H    floor slab edge, then dark under-floor to ROOM_H
+ *   0 … SIDE_W, W-SIDE_W … W side-wall wedges
+ */
+export const ROOM_H = 272;
+export const FEET_Y = 224;
+export const SLAB_FACE = 56;
+export const CEIL_FRONT = 64;
+export const CEIL_BACK = 84;
+export const FLOOR_BACK = 196;
+export const FLOOR_FRONT = 238;
+export const FACE_H = 6;
+export const SIDE_W = 20;
+export const VP_X = 240;
+export const VP_Y = 120;
+/** Vertical scale from the back-wall plane to the front picture plane. */
+export const K_Y = (FLOOR_FRONT - VP_Y) / (FLOOR_BACK - VP_Y);
+export const BASE_H = 5;
+/** Legacy names kept for callers; values are the DSK-10 scale (48 px characters). */
+export const FLOOR_H = FEET_Y - FLOOR_BACK;
+export const DADO_H = 26;
+export const DOOR_W = 30;
+export const DOOR_X = 26;
+export const DOOR_TOP = FLOOR_BACK - 54;
 
 export type HouseKind = "living" | "kitchen" | "bedroom";
 export type FloorMat = "brick" | "teak" | "tile" | "lino" | "concrete" | "mat";
@@ -83,6 +111,8 @@ export interface RoomTheme {
   /** Preferred left edge of the counter, when the room has one. */
   counterX: number;
   roomKind?: HouseKind;
+  /** DSK-10: two-tone wall (a painted band above the dado rail). */
+  band: boolean;
 }
 
 export function themeFor(type: RoomType, seed: number): RoomTheme {
@@ -118,10 +148,11 @@ export function themeFor(type: RoomType, seed: number): RoomTheme {
   const pattern = pickOf(patPref, type, seed, "pattern");
   const lights = type === "gold" || type === "office" ? 3 + pickI(2, type, seed, "lights") : 2 + pickI(2, type, seed, "lights");
   const windows = type === "gold" ? 0 : house ? 2 + pickI(2, type, seed, "win") : 1 + pickI(2, type, seed, "win");
-  const counterSlots = [152, 176, 208, 232];
+  const counterSlots = [128, 152, 176, 200];
   const counterX = counterSlots[pickI(counterSlots.length, type, seed, "cx")]!;
   return {
     wallHex, hue, dado, dadoHex, floor, pattern, lights, windows, counterX,
+    band: civicTile && pickI(2, type, seed, "band") === 1,
     roomKind: houseRoomKind(type, seed),
   };
 }

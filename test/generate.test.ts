@@ -63,9 +63,10 @@ describe("generateInterior", () => {
       let painted = 0;
       for (let i = 3; i < g.wall.data.length; i += 4) if (g.wall.data[i]! > 8) painted++;
       expect(painted, type).toBeGreaterThan(480 * 224 * 0.9);
-      // doorway on the left shows sky-ish pixels (not the wall colour)
+      // doorway on the left shows the street outside (not the wall colour)
       const doorX = g.doc.exit.x + 8;
-      const sky = g.wall.data[((130 * 480 + doorX) * 4)]!;
+      const doorY = (g.doc.exit.top ?? 130) + 4;
+      const sky = g.wall.data[((doorY * 480 + doorX) * 4)]!;
       expect(g.doc.exit.side).toBe("left");
       expect(g.doc.exit.w).toBeGreaterThan(20);
       expect(sky, `${type} doorway`).toBeGreaterThan(80);
@@ -82,6 +83,32 @@ describe("generateInterior", () => {
       expect(g.doc.part).toBe(`prop_int_${type}`);
       expect(g.doc.id).toBe(sceneIdFor(type));
       expect(g.doc.furniture.length, type).toBeGreaterThanOrEqual(5);
+      // DSK-10: a front floor apron continues the floor below the feet line (no street bricks)
+      expect(g.floor, type).toBeTruthy();
+      expect(g.floor!.width).toBe(480);
+      expect(g.floor!.height).toBe(48);
+      expect(g.doc.floorPart).toBe(`prop_int_${type}_floor`);
+      let opaque = 0;
+      for (let i = 3; i < g.floor!.data.length; i += 4) if (g.floor!.data[i]! === 255) opaque++;
+      expect(opaque, type).toBe(480 * 48);
+    }
+  });
+
+  it("stands furniture on the floor plane and keeps the door at character scale", () => {
+    for (const type of ROOM_TYPES) {
+      const g = generateInterior({ type, seed: ROOM_INFO[type].seed });
+      const door = g.doc.exit;
+      // a 48 px sprite is ~39 px tall: the doorway is a little taller, not three times taller
+      expect(door.top, type).toBeTruthy();
+      expect(196 - door.top!, type).toBeGreaterThanOrEqual(44);
+      expect(196 - door.top!, type).toBeLessThanOrEqual(64);
+      for (const f of g.doc.furniture) {
+        expect(f.y + f.h, `${type} ${f.id}`).toBeLessThanOrEqual(232);
+        expect(f.y, `${type} ${f.id}`).toBeGreaterThanOrEqual(84);
+      }
+      // the floor right in front of the back wall is floor, not wall
+      const px = (x: number, y: number) => Array.from(g.wall.data.subarray((y * 480 + x) * 4, (y * 480 + x) * 4 + 3));
+      expect(px(240, 60)).not.toEqual(px(240, 210));
     }
   });
 
@@ -118,7 +145,12 @@ describe("export", () => {
       const counter = JSON.parse(await readFile(path.join(dir, "parts/props/prop_int_cafe_counter/part.json"), "utf8"));
       expect(counter.shop.seller.y).toBe(counter.height);
       expect(counter.defaultLayer).toBe("front");
+      const apron = JSON.parse(await readFile(path.join(dir, "parts/props/prop_int_cafe_floor/part.json"), "utf8"));
+      expect(apron.defaultLayer).toBe("front");
+      expect(apron.width).toBe(480);
+      expect(apron.height).toBe(48);
       const scene = JSON.parse(await readFile(path.join(dir, "scenes/int_cafe.json"), "utf8"));
+      expect(scene.props.find((p: { part: string }) => p.part === "prop_int_cafe_floor")).toEqual({ part: "prop_int_cafe_floor", x: 0, y: 272 });
       expect(scene.format).toBe("easyscene/1");
       expect(scene.exits[0].side).toBe("left");
       expect(scene.doors[0].kind).toBe("exit");
@@ -127,6 +159,10 @@ describe("export", () => {
       expect(pixi.format).toBe("easyscene-pixi/1");
       expect(pixi.night).toBe("int_cafe_night.pixi.json");
       expect(pixi.props.some((p: { shop?: unknown }) => p.shop)).toBe(true);
+      const ap = pixi.props.find((p: { part: string }) => p.part === "prop_int_cafe_floor");
+      expect(ap.layer).toBe("front");
+      expect(ap.y).toBe(224);
+      expect(pixi.props.findIndex((p: { part: string }) => p.part === "prop_int_cafe_floor")).toBeLessThan(pixi.props.findIndex((p: { shop?: unknown }) => p.shop));
       const night = JSON.parse(await readFile(path.join(written.pixi!, "int_cafe_night.pixi.json"), "utf8"));
       expect(night.lighting).toBe("night");
       const tscn = await readFile(path.join(written.godot!, "int_cafe.tscn"), "utf8");
