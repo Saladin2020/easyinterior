@@ -484,6 +484,8 @@ export function generateInterior(opts: GenerateOptions): GeneratedInterior {
   const wallBusy: Array<{ x: number; y: number; w: number; h: number }> = [
     ...windows.map((x) => ({ x: x - winPad, y: WIN_TOP - 16, w: WIN_W + winPad * 2, h: WIN_H + 22 })),
     ...pieces.filter((p) => p.d <= 6).map((p) => ({ x: p.x - 2, y: p.y - 6, w: p.w + 4, h: p.h + 6 })),
+    // privacy-curtain rods hang from the ceiling: keep clocks / posters out of the frame
+    ...pieces.filter((p) => p.id === "privacy").map((p) => ({ x: p.x - 8, y: 0, w: p.w + 16, h: p.y + 4 })),
     { x: 0, y: 0, w: roomL - 2, h: FLOOR_BACK },
   ];
   if (signBox) wallBusy.push({ x: signBox.x - 4, y: signBox.y - 2, w: signBox.w + 8, h: signBox.h + 6 });
