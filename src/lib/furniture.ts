@@ -10,6 +10,7 @@ import {
 } from "./paint.js";
 import { Z, box3d, contactShadow, lightPool, shadePx, sideShift, wallShadow } from "./paint3d.js";
 import { FLOOR_BACK, VP_X, type RoomTheme } from "./theme.js";
+import { DSK11_WALL, dsk11Draw } from "./roomsDsk11.js";
 
 export interface FCtx {
   img: RgbaImage;
@@ -864,7 +865,7 @@ function mapBoard(c: FCtx, p: Piece): void {
 }
 
 export function isWallPiece(id: string): boolean {
-  return ["poster", "calendar", "notice", "photo", "clock", "whiteboard", "queue", "menu", "vault", "wallshelf", "wallfan", "map", "medicine", "wallcab", "pigeon_wall"].includes(id);
+  return ["poster", "calendar", "notice", "photo", "clock", "whiteboard", "queue", "menu", "vault", "wallshelf", "wallfan", "map", "medicine", "wallcab", "pigeon_wall"].includes(id) || DSK11_WALL.has(id);
 }
 
 export function drawPiece(c: FCtx, p: Piece): void {
@@ -953,7 +954,7 @@ export function drawPiece(c: FCtx, p: Piece): void {
     case "map": mapBoard(c, p); break;
     case "wallcabinet": wallCabinets(c, p); break;
     case "clock": wallClock(c.img, p.x + (p.w >> 1), p.y + (p.h >> 1), p.w >> 1); break;
-    default: box3d(c.img, p.x, p.y, p.w, p.h, CONCRETE, { zones: c.zones });
+    default: if (!dsk11Draw(c, p)) box3d(c.img, p.x, p.y, p.w, p.h, CONCRETE, { zones: c.zones });
   }
   void mark;
 }

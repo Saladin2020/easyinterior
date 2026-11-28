@@ -217,3 +217,31 @@ describe("seed variety", () => {
     }
   });
 });
+
+describe("DSK-11 rooms (rental, hotel, hotel_room, school, university) on the DSK-10 format", () => {
+  it("generate deterministic rooms with a floor apron, counters where staffed and catalog doors", async () => {
+    const { generateInterior } = await import("../src/lib/generate.js");
+    const { interiorOf } = await import("../src/shared/catalog.js");
+    for (const type of ["rental", "hotel", "hotel_room", "school", "university"] as const) {
+      for (const seed of [1, 2, 7, 13]) {
+        const a = generateInterior({ type, seed });
+        const b = generateInterior({ type, seed });
+        expect(Buffer.from(a.wall.data).equals(Buffer.from(b.wall.data))).toBe(true);
+        expect(a.doc.floorPart).toBe(`prop_int_${type}_floor`);
+        expect(a.floor?.width).toBe(480);
+        expect(Boolean(a.doc.counter)).toBe(type === "hotel" || type === "school" || type === "university");
+        expect(a.doc.furniture.length).toBeGreaterThan(4);
+      }
+    }
+    const ids = (type: "school" | "university" | "hotel" | "rental", seed: number) => generateInterior({ type, seed }).doc.furniture.map((f) => f.id);
+    for (const seed of [1, 2, 7, 13]) {
+      expect(ids("school", seed)).toContain("blackboard");
+      expect(ids("school", seed)).toContain("schooldesk");
+      expect(ids("university", seed)).toContain("projscreen");
+      expect(ids("hotel", seed)).toContain("keyrack");
+      expect(ids("rental", seed)).toContain("bed");
+    }
+    expect(interiorOf("prop_bld_hotel")?.scene).toBe("int_hotel");
+    expect(interiorOf("prop_bld_rental_row")?.kind).toBe("house");
+  });
+});

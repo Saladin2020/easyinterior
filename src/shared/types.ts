@@ -19,6 +19,12 @@ export const ROOM_TYPES = [
   "bank",
   "district",
   "office",
+  // DSK-11 (definitions in src/lib/roomsDsk11.ts)
+  "rental",
+  "hotel",
+  "hotel_room",
+  "school",
+  "university",
 ] as const;
 
 export type RoomType = (typeof ROOM_TYPES)[number];

@@ -80,6 +80,11 @@ const WALL: Partial<Record<RoomType, string[]>> = {
   district: ["#e8e4d8", "#f0ece0", "#ddd6c8", "#e4e0d4"],
   office: ["#e4e0d6", "#ece8e0", "#d8d4cc", "#e8e4dc"],
   grocery: ["#e8d6a8", "#f0e0b8", "#dcc8a0", "#ece0c0"],
+  rental: ["#dce8dc", "#e8e4d4", "#d4dce8", "#ece0d0"],
+  hotel: ["#efe2c4", "#e8d8bc", "#f4ead4", "#e4d4b4"],
+  hotel_room: ["#e8dccc", "#e0d4c8", "#ece4d8", "#dcd0c0"],
+  school: ["#f0e6c4", "#eee8d0", "#e8dcb4", "#f2ecd8"],
+  university: ["#e4dccb", "#ece4d4", "#dcd2c0", "#e8e0d0"],
 };
 
 const DADO_HEX: Partial<Record<RoomType, string[]>> = {
@@ -95,6 +100,9 @@ const DADO_HEX: Partial<Record<RoomType, string[]>> = {
   clothes: ["#8a7a8a", "#7a6a7a", "#9a8a9a", "#6a5a6a"],
   stationery: ["#6a8a72", "#5a7a62", "#7a9a82", "#4a6a52"],
   post: ["#c45a2a", "#b44a22", "#d46a3a", "#a43a18"],
+  hotel: ["#8a6a4a", "#7a5a3a", "#9a7a5a", "#6a4a2a"],
+  school: ["#6a8aa0", "#5a7a90", "#7a9ab0", "#4a6a80"],
+  university: ["#8a5a4a", "#7a4a3a", "#9a6a5a", "#6a3a2a"],
 };
 
 const FLOORS: FloorMat[] = ["brick", "teak", "tile", "lino", "concrete", "mat"];
