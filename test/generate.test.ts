@@ -81,6 +81,7 @@ describe("generateInterior", () => {
       }
       expect(g.doc.part).toBe(`prop_int_${type}`);
       expect(g.doc.id).toBe(sceneIdFor(type));
+      expect(g.doc.furniture.length, type).toBeGreaterThanOrEqual(5);
     }
   });
 

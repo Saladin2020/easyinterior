@@ -84,26 +84,45 @@ function drawShell(
   }
 }
 
-function occupy(used: Array<{ x: number; y: number; w: number; h: number }>, box: { x: number; y: number; w: number; h: number }, pad = 4): boolean {
-  return used.some((u) => box.x < u.x + u.w + pad && box.x + box.w + pad > u.x && box.y < u.y + u.h + pad && box.y + box.h + pad > u.y);
+type Zone = "wall" | "floor" | "any";
+
+function occupy(
+  used: Array<{ x: number; y: number; w: number; h: number; zone?: Zone }>,
+  box: { x: number; y: number; w: number; h: number; zone?: Zone },
+  pad = 4,
+): boolean {
+  return used.some((u) => {
+    // A floor reserve (the counter / door mat) must not block wall-hung furniture.
+    if (box.zone === "wall" && u.zone === "floor") return false;
+    if (box.zone === "floor" && u.zone === "wall") return false;
+    return box.x < u.x + u.w + pad && box.x + box.w + pad > u.x && box.y < u.y + u.h + pad && box.y + box.h + pad > u.y;
+  });
 }
 
 function place(
   rng: () => number,
-  used: Array<{ x: number; y: number; w: number; h: number }>,
-  cand: Array<{ id: string; w: number; h: number; y: number; xMin: number; xMax: number }>,
+  used: Array<{ x: number; y: number; w: number; h: number; zone?: Zone }>,
+  cand: Array<{ id: string; w: number; h: number; y: number; xMin: number; xMax: number; zone?: Zone; fixed?: boolean }>,
 ): PlacedProp[] {
   const out: PlacedProp[] = [];
   for (const c of cand) {
-    const tries = 8;
-    for (let t = 0; t < tries; t++) {
-      const span = Math.max(0, c.xMax - c.xMin - c.w);
-      const x = c.xMin + ((rng() * (span + 1)) | 0);
-      const box = { x, y: c.y, w: c.w, h: c.h };
+    const zone: Zone = c.zone ?? (c.y < 140 ? "wall" : "floor");
+    const span = Math.max(0, c.xMax - c.xMin - c.w);
+    const preferred = c.fixed || span === 0 ? c.xMin : c.xMin + Math.round(span * rng());
+    const tries = c.fixed ? [preferred] : [preferred, c.xMin, c.xMin + span, ...Array.from({ length: 6 }, () => c.xMin + ((rng() * (span + 1)) | 0))];
+    let placed = false;
+    for (const x of tries) {
+      const box = { x: Math.max(c.xMin, Math.min(x, c.xMax - c.w)), y: c.y, w: c.w, h: c.h, zone };
       if (occupy(used, box)) continue;
       used.push(box);
-      out.push({ id: c.id, x, y: c.y, w: c.w, h: c.h, variant: (rng() * 4) | 0 });
+      out.push({ id: c.id, x: box.x, y: c.y, w: c.w, h: c.h, variant: (rng() * 4) | 0 });
+      placed = true;
       break;
+    }
+    if (!placed && c.fixed) {
+      // last resort: drop it at xMin even if it slightly overlaps (set pieces must appear)
+      used.push({ x: c.xMin, y: c.y, w: c.w, h: c.h, zone });
+      out.push({ id: c.id, x: c.xMin, y: c.y, w: c.w, h: c.h, variant: (rng() * 4) | 0 });
     }
   }
   return out;
@@ -407,185 +426,219 @@ function drawFurniture(img: RgbaImage, marks: Uint8Array, type: RoomType, items:
   void rng;
 }
 
-function furniturePlan(type: RoomType, door: DoorMeta, IH: number, IW: number): Array<{ id: string; w: number; h: number; y: number; xMin: number; xMax: number }> {
+function furniturePlan(type: RoomType, door: DoorMeta, IH: number, IW: number): Array<{ id: string; w: number; h: number; y: number; xMin: number; xMax: number; zone?: Zone; fixed?: boolean }> {
   const floor = IH - 26;
-  const mid = IH - 80;
-  const avoidL = door.side === "left" ? door.x + door.w + 8 : 16;
-  const avoidR = door.side === "right" ? door.x - 8 : IW - 16;
-  const A = (id: string, w: number, h: number, y: number, xMin = avoidL, xMax = avoidR): { id: string; w: number; h: number; y: number; xMin: number; xMax: number } => ({ id, w, h, y, xMin, xMax });
+  const mid = IH - 90;
+  const avoidL = door.side === "left" ? door.x + door.w + 10 : 16;
+  const avoidR = door.side === "right" ? door.x - 8 : IW - 12;
+  const A = (
+    id: string, w: number, h: number, y: number, x: number,
+    extra?: { zone?: Zone; fixed?: boolean; xMax?: number },
+  ) => ({
+    id, w, h, y, xMin: x, xMax: extra?.xMax ?? x + w,
+    zone: extra?.zone ?? (y < 150 ? "wall" as Zone : "floor" as Zone),
+    fixed: extra?.fixed ?? true,
+  });
 
   switch (type) {
     case "grocery":
       return [
-        A("shelfgoods", 140, 120, 40, 90, 250),
-        A("shelfgoods", 150, 120, 40, 260, 440),
-        A("calendar", 28, 36, 50, 430, 470),
-        A("sack", 18, 22, floor - 8, avoidL, 100),
-        A("sack", 18, 22, floor, avoidL, 110),
-        A("jar", 20, 26, floor, 430, 470),
-        A("fan", 20, 20, 20, 240, 300),
+        A("shelfgoods", 150, 120, 40, 96, { zone: "wall" }),
+        A("shelfgoods", 160, 120, 40, 260, { zone: "wall" }),
+        A("calendar", 28, 36, 48, 440, { zone: "wall" }),
+        A("fan", 20, 20, 18, 250, { zone: "wall" }),
+        A("sack", 18, 22, floor, avoidL),
+        A("sack", 18, 22, floor - 6, avoidL + 16),
+        A("jar", 20, 26, floor, 448),
       ];
     case "noodle":
       return [
-        A("stove", 70, 28, mid, 90, 200),
-        A("shelfgoods", 80, 80, 50, 90, 200),
-        A("table", 44, 16, floor, 240, 400),
-        A("table", 44, 16, floor, 300, 450),
-        A("stool", 12, 16, floor + 2, 230, 450),
-        A("stool", 12, 16, floor + 2, 250, 450),
-        A("stool", 12, 16, floor + 2, 320, 460),
-        A("calendar", 28, 36, 44, 420, 470),
-        A("fan", 20, 20, 18, 250, 340),
+        A("shelfgoods", 100, 100, 44, 90, { zone: "wall" }),
+        A("stove", 80, 32, mid, 200, { zone: "wall" }),
+        A("table", 64, 18, floor, 300),
+        A("stool", 12, 16, floor + 2, 292),
+        A("stool", 12, 16, floor + 2, 356),
+        A("table", 64, 18, floor, 400),
+        A("stool", 12, 16, floor + 2, 392),
+        A("stool", 12, 16, floor + 2, 456),
+        A("calendar", 28, 36, 44, 440, { zone: "wall" }),
+        A("fan", 20, 20, 18, 280, { zone: "wall" }),
+        A("plant", 14, 20, floor, 460),
       ];
     case "roti":
       return [
-        A("stove", 64, 28, mid, 90, 190),
-        A("urn", 14, 22, mid - 8, 160, 230),
-        A("urn", 14, 22, mid - 8, 180, 250),
-        A("table", 40, 16, floor, 250, 420),
-        A("table", 40, 16, floor, 330, 460),
-        A("stool", 12, 16, floor + 2, 240, 450),
-        A("stool", 12, 16, floor + 2, 300, 460),
-        A("fan", 20, 20, 18, 240, 320),
-        A("plant", 14, 20, floor, 430, 470),
+        A("stove", 70, 32, mid, 96, { zone: "wall" }),
+        A("urn", 14, 22, mid - 6, 176, { zone: "wall" }),
+        A("urn", 14, 22, mid - 6, 196, { zone: "wall" }),
+        A("cabinet", 50, 40, mid, 230, { zone: "wall" }),
+        A("table", 56, 16, floor, 300),
+        A("stool", 12, 16, floor + 2, 292),
+        A("stool", 12, 16, floor + 2, 348),
+        A("table", 56, 16, floor, 390),
+        A("stool", 12, 16, floor + 2, 384),
+        A("stool", 12, 16, floor + 2, 438),
+        A("fan", 20, 20, 18, 260, { zone: "wall" }),
+        A("plant", 14, 20, floor, 456),
       ];
     case "cafe":
       return [
-        A("urn", 14, 22, mid, 90, 180), // espresso-ish
-        A("cabinet", 50, 36, mid + 4, 120, 220),
-        A("table", 32, 14, floor, 250, 360),
-        A("table", 32, 14, floor, 340, 450),
-        A("chair", 14, 22, floor - 8, 240, 450),
-        A("chair", 14, 22, floor - 8, 300, 460),
-        A("plant", 14, 20, floor, 430, 470),
-        A("plant", 14, 20, 80, 400, 450),
+        A("cabinet", 56, 40, mid, 96, { zone: "wall" }),
+        A("urn", 14, 22, mid - 8, 160, { zone: "wall" }),
+        A("plant", 14, 20, 80, 420, { zone: "wall" }),
+        A("table", 40, 16, floor, 260),
+        A("chair", 14, 22, floor - 8, 248),
+        A("chair", 14, 22, floor - 8, 292),
+        A("table", 40, 16, floor, 350),
+        A("chair", 14, 22, floor - 8, 338),
+        A("chair", 14, 22, floor - 8, 382),
+        A("table", 40, 16, floor, 430),
+        A("chair", 14, 22, floor - 8, 420),
+        A("plant", 14, 20, floor, 460),
       ];
     case "gold":
       return [
-        A("goldcase", 90, 50, 70, 90, 250),
-        A("goldcase", 90, 50, 70, 250, 400),
-        A("safe", 36, 40, mid, 400, 460),
-        A("scale", 18, 18, mid + 10, 200, 300),
-        A("calendar", 28, 36, 44, 420, 470),
+        A("goldcase", 110, 56, 64, 96, { zone: "wall" }),
+        A("goldcase", 110, 56, 64, 230, { zone: "wall" }),
+        A("goldcase", 80, 48, 80, 360, { zone: "wall" }),
+        A("safe", 40, 44, mid, 430, { zone: "wall" }),
+        A("scale", 18, 18, mid + 8, 200, { zone: "wall" }),
+        A("calendar", 28, 36, 44, 444, { zone: "wall" }),
       ];
     case "clothes":
       return [
-        A("rack", 30, 90, 60, 90, 220),
-        A("rack", 30, 90, 60, 200, 330),
-        A("rack", 30, 90, 60, 320, 430),
-        A("cabinet", 40, 36, mid, 400, 460),
-        A("plant", 14, 20, floor, 430, 470),
+        A("rack", 32, 100, 50, 96, { zone: "wall" }),
+        A("rack", 32, 100, 50, 160, { zone: "wall" }),
+        A("rack", 32, 100, 50, 224, { zone: "wall" }),
+        A("rack", 32, 100, 50, 300, { zone: "wall" }),
+        A("rack", 32, 100, 50, 364, { zone: "wall" }),
+        A("cabinet", 44, 40, mid, 420, { zone: "wall" }),
+        A("plant", 14, 20, floor, 456),
       ];
     case "stationery":
       return [
-        A("papershelf", 120, 110, 44, 90, 260),
-        A("papershelf", 110, 110, 44, 260, 420),
-        A("plant", 14, 20, floor, 430, 470),
-        A("calendar", 28, 36, 44, 430, 470),
+        A("papershelf", 140, 120, 40, 90, { zone: "wall" }),
+        A("papershelf", 130, 120, 40, 250, { zone: "wall" }),
+        A("cabinet", 44, 40, mid, 400, { zone: "wall" }),
+        A("calendar", 28, 36, 44, 444, { zone: "wall" }),
+        A("plant", 14, 20, floor, 456),
       ];
     case "house_thai":
       return [
-        A("mat", 80, 24, floor + 4, 200, 360),
-        A("lowtable", 50, 8, floor - 4, 210, 340),
-        A("cabinet", 50, 50, mid - 10, 360, 450),
-        A("plant", 14, 20, floor, 430, 470),
-        A("fan", 20, 20, 18, 240, 300),
-        A("vase", 14, 20, mid + 20, 160, 220),
+        A("cabinet", 56, 56, mid - 8, 380, { zone: "wall" }),
+        A("mat", 90, 26, floor + 2, 200),
+        A("lowtable", 56, 10, floor - 6, 216),
+        A("vase", 14, 20, mid + 16, 170, { zone: "wall" }),
+        A("vase", 14, 20, mid + 16, 340, { zone: "wall" }),
+        A("plant", 14, 20, floor, 456),
+        A("fan", 20, 20, 18, 250, { zone: "wall" }),
       ];
     case "house_modern":
       return [
-        A("sofa", 90, 28, floor - 6, 200, 360),
-        A("lowtable", 40, 8, floor, 230, 340),
-        A("tv", 50, 32, 70, 230, 360),
-        A("cabinet", 40, 36, mid, 380, 450),
-        A("plant", 14, 20, floor, 430, 470),
+        A("tv", 56, 34, 70, 250, { zone: "wall" }),
+        A("cabinet", 48, 40, mid, 400, { zone: "wall" }),
+        A("sofa", 110, 28, floor - 6, 180),
+        A("lowtable", 48, 10, floor, 210),
+        A("plant", 14, 20, floor, 150),
+        A("plant", 14, 20, floor, 456),
       ];
     case "house_teal":
       return [
-        A("mat", 70, 22, floor + 4, 200, 340),
-        A("lowtable", 44, 8, floor - 2, 210, 330),
-        A("cabinet", 44, 46, mid, 360, 450),
-        A("plant", 14, 20, floor, 160, 220),
-        A("vase", 14, 20, mid + 16, 400, 450),
+        A("cabinet", 50, 50, mid, 380, { zone: "wall" }),
+        A("mat", 80, 24, floor + 2, 200),
+        A("lowtable", 50, 10, floor - 4, 214),
+        A("vase", 14, 20, mid + 12, 160, { zone: "wall" }),
+        A("plant", 14, 20, floor, 150),
+        A("plant", 14, 20, floor, 456),
       ];
     case "house_kampung":
       return [
-        A("mat", 80, 24, floor + 4, 180, 340),
-        A("cabinet", 48, 44, mid, 360, 450),
-        A("lowtable", 48, 8, floor - 2, 200, 330),
-        A("plant", 14, 20, floor, 430, 470),
-        A("fan", 20, 20, 18, 220, 300),
+        A("cabinet", 52, 48, mid, 380, { zone: "wall" }),
+        A("mat", 90, 26, floor + 2, 190),
+        A("lowtable", 54, 10, floor - 4, 208),
+        A("plant", 14, 20, floor, 456),
+        A("fan", 20, 20, 18, 230, { zone: "wall" }),
+        A("vase", 14, 20, mid + 14, 160, { zone: "wall" }),
       ];
     case "house_chinese":
       return [
-        A("sofa", 100, 28, floor - 6, 180, 340),
-        A("lowtable", 44, 8, floor, 210, 330),
-        A("screen", 50, 90, 50, 360, 450),
-        A("vase", 14, 20, mid + 10, 140, 200),
-        A("vase", 14, 20, mid + 10, 400, 460),
-        A("cabinet", 40, 36, mid, 90, 180),
-        A("plant", 14, 20, floor, 430, 470),
+        A("screen", 54, 100, 48, 400, { zone: "wall" }),
+        A("cabinet", 44, 40, mid, 96, { zone: "wall" }),
+        A("sofa", 110, 28, floor - 6, 180),
+        A("lowtable", 50, 10, floor, 210),
+        A("vase", 14, 20, mid + 10, 150, { zone: "wall" }),
+        A("vase", 14, 20, mid + 10, 340, { zone: "wall" }),
+        A("plant", 14, 20, floor, 456),
       ];
     case "hospital":
       return [
-        A("waiting", 16, 20, floor, 90, 200),
-        A("waiting", 16, 20, floor, 110, 230),
-        A("waiting", 16, 20, floor, 140, 250),
-        A("bed", 80, 30, floor - 8, 300, 450),
-        A("privacy", 24, 80, mid - 20, 280, 360),
-        A("filing", 30, 50, mid, 430, 470),
-        A("plant", 14, 20, floor, 250, 300),
+        A("waiting", 16, 20, floor, 80),
+        A("waiting", 16, 20, floor, 104),
+        A("waiting", 16, 20, floor, 128),
+        A("waiting", 16, 20, floor, 152),
+        A("plant", 14, 20, floor, 176),
+        A("privacy", 28, 90, 70, 300, { zone: "wall" }),
+        A("bed", 96, 34, floor - 10, 340),
+        A("filing", 32, 54, mid, 444, { zone: "wall" }),
+        A("calendar", 28, 36, 44, 250, { zone: "wall" }),
       ];
     case "police":
       return [
-        A("waiting", 16, 20, floor, 90, 200),
-        A("waiting", 16, 20, floor, 130, 240),
-        A("notice", 60, 50, 50, 280, 400),
-        A("filing", 36, 54, mid, 400, 460),
-        A("cabinet", 40, 40, mid, 200, 300),
+        A("waiting", 16, 20, floor, 80),
+        A("waiting", 16, 20, floor, 108),
+        A("waiting", 16, 20, floor, 136),
+        A("notice", 70, 56, 48, 250, { zone: "wall" }),
+        A("filing", 40, 58, mid, 350, { zone: "wall" }),
+        A("cabinet", 44, 44, mid, 420, { zone: "wall" }),
+        A("plant", 14, 20, floor, 456),
       ];
     case "post":
       return [
-        A("pigeon", 90, 60, 50, 90, 250),
-        A("parcel", 18, 14, floor, 90, 180),
-        A("parcel", 22, 16, floor, 110, 200),
-        A("parcel", 16, 12, floor, 140, 230),
-        A("parcel", 20, 14, floor, 300, 400),
-        A("scale", 18, 18, mid, 250, 340),
-        A("filing", 32, 48, mid, 420, 470),
+        A("pigeon", 110, 70, 48, 90, { zone: "wall" }),
+        A("pigeon", 80, 60, 56, 230, { zone: "wall" }),
+        A("parcel", 20, 16, floor, 90),
+        A("parcel", 24, 18, floor, 114),
+        A("parcel", 18, 14, floor, 142),
+        A("parcel", 22, 16, floor, 320),
+        A("parcel", 16, 14, floor, 348),
+        A("scale", 18, 18, mid, 240, { zone: "wall" }),
+        A("filing", 36, 52, mid, 430, { zone: "wall" }),
       ];
     case "bank":
       return [
-        A("waiting", 16, 20, floor, 90, 180),
-        A("waiting", 16, 20, floor, 120, 210),
-        A("waiting", 16, 20, floor, 150, 240),
-        A("queue", 4, 30, floor - 8, 200, 260),
-        A("queue", 4, 30, floor - 8, 230, 300),
-        A("queue", 4, 30, floor - 8, 260, 340),
-        A("safe", 40, 50, mid, 400, 460),
-        A("plant", 14, 20, floor, 430, 470),
+        A("waiting", 16, 20, floor, 80),
+        A("waiting", 16, 20, floor, 108),
+        A("waiting", 16, 20, floor, 136),
+        A("queue", 4, 30, floor - 8, 200),
+        A("queue", 4, 30, floor - 8, 240),
+        A("queue", 4, 30, floor - 8, 280),
+        A("plant", 14, 20, floor, 320),
+        A("safe", 44, 54, mid, 400, { zone: "wall" }),
+        A("filing", 32, 50, mid, 444, { zone: "wall" }),
+        A("notice", 60, 48, 50, 250, { zone: "wall" }),
       ];
     case "district":
       return [
-        A("waiting", 16, 20, floor, 90, 200),
-        A("waiting", 16, 20, floor, 120, 230),
-        A("waiting", 16, 20, floor, 150, 260),
-        A("queue", 4, 30, floor - 8, 200, 280),
-        A("queue", 4, 30, floor - 8, 240, 320),
-        A("notice", 70, 54, 48, 300, 430),
-        A("filing", 32, 50, mid, 430, 470),
+        A("waiting", 16, 20, floor, 80),
+        A("waiting", 16, 20, floor, 108),
+        A("waiting", 16, 20, floor, 136),
+        A("waiting", 16, 20, floor, 164),
+        A("queue", 4, 30, floor - 8, 220),
+        A("queue", 4, 30, floor - 8, 260),
+        A("notice", 80, 58, 46, 300, { zone: "wall" }),
+        A("filing", 36, 54, mid, 430, { zone: "wall" }),
+        A("plant", 14, 20, floor, 456),
       ];
     case "office":
       return [
-        A("desk", 60, 24, mid + 8, 90, 220),
-        A("desk", 60, 24, mid + 8, 200, 330),
-        A("desk", 60, 24, mid + 8, 310, 440),
-        A("chair", 14, 22, floor - 6, 100, 230),
-        A("chair", 14, 22, floor - 6, 220, 340),
-        A("chair", 14, 22, floor - 6, 330, 450),
-        A("filing", 32, 50, mid, 430, 470),
-        A("watercooler", 16, 32, mid, 80, 140),
-        A("plant", 14, 20, floor, 400, 450),
+        A("desk", 70, 24, mid + 4, 90, { zone: "wall" }),
+        A("desk", 70, 24, mid + 4, 200, { zone: "wall" }),
+        A("desk", 70, 24, mid + 4, 310, { zone: "wall" }),
+        A("chair", 14, 22, floor - 6, 110),
+        A("chair", 14, 22, floor - 6, 220),
+        A("chair", 14, 22, floor - 6, 330),
+        A("filing", 36, 54, mid, 400, { zone: "wall" }),
+        A("watercooler", 16, 32, mid, 440, { zone: "wall" }),
+        A("plant", 14, 20, floor, 456),
       ];
   }
 }
@@ -701,12 +754,14 @@ export function generateInterior(opts: GenerateOptions): GeneratedInterior {
     lights,
   });
 
-  const used = [{ x: door.x - 6, y: DOOR_TOP - 4, w: door.w + 12, h: height - DOOR_TOP + 4 }];
-  // reserve the counter span so furniture doesn't sit on top of the clerk
+  const used: Array<{ x: number; y: number; w: number; h: number; zone?: Zone }> = [
+    { x: door.x - 6, y: DOOR_TOP - 4, w: door.w + 12, h: height - DOOR_TOP + 4, zone: "any" },
+  ];
+  // reserve the counter span on the floor only, so wall shelves can still sit behind the clerk
   let counterMeta: CounterMeta | undefined;
   if (info.hasCounter && info.counter) {
     const cw = info.counter.w, ch = info.counter.h;
-    const cx = Math.max(door.x + door.w + 24, Math.min(width - cw - 16, 160 + ((rng() * 40) | 0)));
+    const cx = Math.max(door.x + door.w + 24, Math.min(width - cw - 16, 176));
     counterMeta = {
       x: cx,
       y: height - ch,
@@ -715,7 +770,7 @@ export function generateInterior(opts: GenerateOptions): GeneratedInterior {
       seller: { x: cx + Math.round(cw / 2), y: height },
       counterTop: 0,
     };
-    used.push({ x: cx - 8, y: height - 60, w: cw + 16, h: 60 });
+    used.push({ x: cx - 8, y: height - 50, w: cw + 16, h: 50, zone: "floor" });
   }
 
   const items = place(rng, used, furniturePlan(opts.type, door, height, width));
