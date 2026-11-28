@@ -468,7 +468,14 @@ export function generateInterior(opts: GenerateOptions): GeneratedInterior {
   if (signKey) {
     const sw = signW(signKey) * signScale + 12;
     const want = counterMeta ? counterMeta.x + counterMeta.w / 2 : width * 0.45;
-    const cxs = Math.round(Math.max(roomL + sw / 2, Math.min(300 - sw / 2, want)));
+    // clamp in on-screen (post-mirror) coordinates: the HUD quest panel starts at x = width - 206
+    const hudLeft = width - 214;
+    const jitter = Math.round((mulberry32(seedHash(type, seed, "signx"))() - 0.5) * 48);
+    const onScreen = mirror ? width - want : want;
+    const clampC = (c: number) => Math.round(Math.max(roomL + sw / 2, Math.min(hudLeft - sw / 2, c)));
+    // seeded nudge applied after the clamp so rooms whose counter sits under the HUD still vary
+    const cScreen = clampC(clampC(onScreen) - Math.abs(jitter) * 2);
+    const cxs = mirror ? width - cScreen : cScreen;
     signBox = { x: cxs - Math.round(sw / 2), y: CEIL_BACK + 7, w: sw, h: 12 * signScale + 6 };
   }
 
