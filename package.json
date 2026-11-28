@@ -1,0 +1,44 @@
+{
+  "name": "easyinterior",
+  "version": "0.1.0",
+  "description": "Procedural side-view room interiors (houses, shops, civic) from a room type and seed, with PixiJS and Godot exports",
+  "type": "module",
+  "bin": {
+    "easyinterior": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "samples",
+    "README.md",
+    "CREDITS.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup src/cli.ts src/mcp/server.ts --format esm --dts --clean --out-dir dist",
+    "build:server": "npm run build",
+    "mcp": "tsx src/mcp/server.ts",
+    "mcp:http": "tsx src/mcp/server.ts --http --port 8999",
+    "init": "tsx src/cli.ts init",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json --noEmit",
+    "test": "vitest run",
+    "smoke:cli": "node scripts/smoke-cli.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "commander": "^14.0.3",
+    "pngjs": "^7.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/pngjs": "^6.0.5",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.0"
+  }
+}

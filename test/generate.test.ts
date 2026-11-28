@@ -1,0 +1,142 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { BUILDING_INTERIORS, ROOM_INFO, interiorOf, sceneIdFor } from "../src/shared/catalog.js";
+import { ROOM_TYPES } from "../src/shared/types.js";
+import { generateInterior } from "../src/lib/generate.js";
+import { writeAll } from "../src/lib/export.js";
+import { encodePng } from "../src/lib/png.js";
+
+function sha(buf: Buffer | Uint8Array): string {
+  return createHash("sha256").update(buf).digest("hex");
+}
+
+describe("catalog", () => {
+  it("maps every required building and skips stalls and religious places", () => {
+    const need = [
+      "prop_bld_noodle_shop",
+      "prop_bld_roti_teashop",
+      "prop_bld_shophouse_2f",
+      "prop_bld_shophouse_3f_gold",
+      "prop_bld_shophouse_clothes",
+      "prop_bld_shophouse_stationery",
+      "prop_bld_house_thai_wood",
+      "prop_bld_house_modern",
+      "prop_bld_malay_house",
+      "prop_bld_house_kampung",
+      "prop_bld_shophouse_chinese",
+      "prop_bld_hospital",
+      "prop_bld_police",
+      "prop_bld_post_office",
+      "prop_bld_bank",
+      "prop_bld_district_office",
+      "prop_bld_company_office",
+      "prop_bld_shophouse_grocery",
+    ];
+    for (const id of need) {
+      const row = interiorOf(id);
+      expect(row, id).toBeTruthy();
+      expect(row!.scene).toBeTruthy();
+      expect(row!.part.startsWith("prop_int_")).toBe(true);
+    }
+    expect(interiorOf("prop_bld_fruit_stall")).toBeUndefined();
+    expect(interiorOf("prop_bld_halal_stall")).toBeUndefined();
+    expect(interiorOf("prop_bld_market_stall")).toBeUndefined();
+    expect(interiorOf("prop_bld_wat_sala")).toBeUndefined();
+    expect(interiorOf("prop_bld_mosque_wooden")).toBeUndefined();
+    expect(interiorOf("prop_bld_chinese_shrine")).toBeUndefined();
+    expect(interiorOf("prop_bld_roti_teashop")!.halal).toBe(true);
+    expect(BUILDING_INTERIORS.length).toBeGreaterThanOrEqual(need.length);
+  });
+});
+
+describe("generateInterior", () => {
+  it("paints a 480×224 room for every type, with a left door, and a clerk counter where it belongs", () => {
+    for (const type of ROOM_TYPES) {
+      const g = generateInterior({ type, seed: ROOM_INFO[type].seed });
+      expect(g.wall.width).toBe(480);
+      expect(g.wall.height).toBe(224);
+      expect(g.wallNight.width).toBe(480);
+      // enough paint (not a blank canvas)
+      let painted = 0;
+      for (let i = 3; i < g.wall.data.length; i += 4) if (g.wall.data[i]! > 8) painted++;
+      expect(painted, type).toBeGreaterThan(480 * 224 * 0.9);
+      // doorway on the left shows sky-ish pixels (not the wall colour)
+      const doorX = g.doc.exit.x + 8;
+      const sky = g.wall.data[((130 * 480 + doorX) * 4)]!;
+      expect(g.doc.exit.side).toBe("left");
+      expect(g.doc.exit.w).toBeGreaterThan(20);
+      expect(sky, `${type} doorway`).toBeGreaterThan(80);
+      if (ROOM_INFO[type].hasCounter) {
+        expect(g.counter, type).toBeTruthy();
+        expect(g.doc.counter, type).toBeTruthy();
+        expect(g.doc.counter!.seller.y).toBe(224);
+        expect(g.doc.counter!.seller.x).toBeGreaterThan(g.doc.counter!.x);
+        expect(g.doc.counter!.x).toBeGreaterThan(g.doc.exit.x + g.doc.exit.w);
+      } else {
+        expect(g.counter, type).toBeUndefined();
+        expect(g.doc.counter, type).toBeUndefined();
+      }
+      expect(g.doc.part).toBe(`prop_int_${type}`);
+      expect(g.doc.id).toBe(sceneIdFor(type));
+    }
+  });
+
+  it("is deterministic for a seed and varies when the seed changes", () => {
+    const a = generateInterior({ type: "noodle", seed: 4 });
+    const b = generateInterior({ type: "noodle", seed: 4 });
+    const c = generateInterior({ type: "noodle", seed: 9 });
+    expect(sha(a.wall.data)).toBe(sha(b.wall.data));
+    expect(sha(a.wall.data)).not.toBe(sha(c.wall.data));
+    expect(sha(a.wallNight.data)).not.toBe(sha(a.wall.data));
+  });
+
+  it("marks roti as halal and houses as not shops", () => {
+    const roti = generateInterior({ type: "roti", seed: 1 });
+    expect(roti.doc.halal).toBe(true);
+    expect(roti.doc.kind).toBe("shop");
+    const house = generateInterior({ type: "house_thai", seed: 1 });
+    expect(house.doc.kind).toBe("house");
+    expect(house.doc.halal).toBeUndefined();
+    expect(generateInterior({ type: "hospital", seed: 1 }).doc.kind).toBe("civic");
+  });
+});
+
+describe("export", () => {
+  it("writes Easy Scene parts, scene JSON, pixi and godot files", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "easyinterior-"));
+    try {
+      const g = generateInterior({ type: "cafe", seed: 1 });
+      const written = await writeAll(dir, g, ["png", "parts", "scene", "pixi", "godot"]);
+      const part = JSON.parse(await readFile(path.join(dir, "parts/props/prop_int_cafe/part.json"), "utf8"));
+      expect(part.id).toBe("prop_int_cafe");
+      expect(part.width).toBe(480);
+      expect(part.defaultLayer).toBe("back");
+      const counter = JSON.parse(await readFile(path.join(dir, "parts/props/prop_int_cafe_counter/part.json"), "utf8"));
+      expect(counter.shop.seller.y).toBe(counter.height);
+      expect(counter.defaultLayer).toBe("front");
+      const scene = JSON.parse(await readFile(path.join(dir, "scenes/int_cafe.json"), "utf8"));
+      expect(scene.format).toBe("easyscene/1");
+      expect(scene.exits[0].side).toBe("left");
+      expect(scene.doors[0].kind).toBe("exit");
+      expect(scene.interior.type).toBe("cafe");
+      const pixi = JSON.parse(await readFile(path.join(written.pixi!, "int_cafe.pixi.json"), "utf8"));
+      expect(pixi.format).toBe("easyscene-pixi/1");
+      expect(pixi.night).toBe("int_cafe_night.pixi.json");
+      expect(pixi.props.some((p: { shop?: unknown }) => p.shop)).toBe(true);
+      const night = JSON.parse(await readFile(path.join(written.pixi!, "int_cafe_night.pixi.json"), "utf8"));
+      expect(night.lighting).toBe("night");
+      const tscn = await readFile(path.join(written.godot!, "int_cafe.tscn"), "utf8");
+      expect(tscn).toContain("[gd_scene");
+      expect(tscn).toContain("seller_x");
+      // PNG is a real PNG
+      const png = await readFile(path.join(dir, "int_cafe.png"));
+      expect(png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
+      expect(encodePng(g.wall).length).toBeGreaterThan(100);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
