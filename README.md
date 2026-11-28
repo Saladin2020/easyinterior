@@ -32,6 +32,7 @@ Houses: `house_thai` (wooden stilt), `house_modern`, `house_teal` (teal stilt /
 Malay house), `house_kampung`, `house_chinese` (shophouse living room).
 
 Civic: `hospital`, `police`, `post`, `bank`, `district`, `office`.
+Stays + learning (DSK-11, `src/lib/roomsDsk11.ts`): `rental`, `hotel` (reception desk), `hotel_room`, `school` (teacher's desk, blackboard), `university` (lectern, projector screen).
 
 The same type + seed always produces the same room. Use several seeds when you
 want variety (see `generate-all --seeds 1,2,7,13`).

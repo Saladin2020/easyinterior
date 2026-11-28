@@ -21,6 +21,7 @@ import {
 import { Z, box3d, contactShadow, createZones, shadePx } from "./paint3d.js";
 import { drawShell, isCivic, isStilt, WIN_H, WIN_TOP, WIN_W, type ShellCtx } from "./shell.js";
 import { drawPiece, type FCtx, type Piece } from "./furniture.js";
+import { dsk11CounterFront, dsk11Plan } from "./roomsDsk11.js";
 import type { ThaiSignKey } from "./thaiSignText.js";
 import { CEIL_BACK, DOOR_TOP, DOOR_W, DOOR_X, FEET_Y, FLOOR_BACK, ROOM_H, SIDE_W, houseRoomKind, themeFor, type RoomTheme } from "./theme.js";
 export { houseRoomKind } from "./theme.js";
@@ -112,6 +113,8 @@ function planFor(type: RoomType, theme: RoomTheme, cw: number): Plan {
   const kind = theme.roomKind;
   const shelfH = 64;
   const P = (id: string, w: number, h: number, y: number, extra?: Partial<WallReq>): WallReq => ({ id, w, h, y, ...extra });
+  const d11 = dsk11Plan(type, theme, cw, { F, must, fp });
+  if (d11) return d11;
   switch (type) {
     case "grocery":
       return {
@@ -601,6 +604,7 @@ export function generateInterior(opts: GenerateOptions): GeneratedInterior {
   let counterNight: RgbaImage | undefined;
   if (counterMeta) {
     const c = drawCounter(type, theme, counterMeta.w, counterMeta.h, seed, head);
+    dsk11CounterFront(type, theme, c.img, head);
     counter = c.img;
     counterNight = applyNight(c.img, c.marks.map((m) => (m === 0 ? 3 : m)));
   }

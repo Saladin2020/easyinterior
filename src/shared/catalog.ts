@@ -36,6 +36,11 @@ export const ROOM_INFO: Record<RoomType, RoomInfo> = {
   post: { type: "post", kind: "civic", seed: 1, name: { th: "ไปรษณีย์", en: "Post office" }, signKey: "post", hasCounter: true, tags: ["civic", "post"], wall: "#efe6d2", counter: { w: 168, h: 28 } },
   bank: { type: "bank", kind: "civic", seed: 1, name: { th: "ธนาคาร", en: "Bank" }, signKey: "bank", hasCounter: true, tags: ["civic", "bank"], wall: "#e8eadc", counter: { w: 176, h: 30 } },
   office: { type: "office", kind: "civic", seed: 1, name: { th: "สำนักงาน", en: "Company office" }, signKey: "company", hasCounter: true, tags: ["civic", "office"], wall: "#e4e0d6", counter: { w: 144, h: 26 } },
+  rental: { type: "rental", kind: "house", seed: 1, name: { th: "ห้องเช่า", en: "Rental room" }, hasCounter: false, tags: ["house", "rental", "dsk11"], wall: "#dce8dc" },
+  hotel: { type: "hotel", kind: "civic", seed: 1, name: { th: "ล็อบบี้โรงแรม", en: "Hotel lobby" }, signKey: "hotel", hasCounter: true, tags: ["civic", "hotel", "stay", "dsk11"], wall: "#efe2c4", counter: { w: 160, h: 30 } },
+  hotel_room: { type: "hotel_room", kind: "house", seed: 1, name: { th: "ห้องพักโรงแรม", en: "Hotel room" }, hasCounter: false, tags: ["house", "hotel", "stay", "bedroom", "dsk11"], wall: "#e8dccc" },
+  school: { type: "school", kind: "civic", seed: 1, name: { th: "ห้องเรียน", en: "Classroom" }, signKey: "school", hasCounter: true, tags: ["civic", "school", "dsk11"], wall: "#f0e6c4", counter: { w: 96, h: 30 } },
+  university: { type: "university", kind: "civic", seed: 1, name: { th: "ห้องบรรยาย", en: "Lecture hall" }, signKey: "university", hasCounter: true, tags: ["civic", "university", "dsk11"], wall: "#e4dccb", counter: { w: 72, h: 32 } },
   district: { type: "district", kind: "civic", seed: 1, name: { th: "ที่ว่าการอำเภอ", en: "District office" }, signKey: "district", hasCounter: true, tags: ["civic", "district"], wall: "#e8e4d8", counter: { w: 184, h: 28 } },
 };
 
@@ -98,6 +103,11 @@ export const BUILDING_INTERIORS: BuildingInterior[] = [
   entry("prop_bld_bank", "bank"),
   entry("prop_bld_district_office", "district"),
   entry("prop_bld_company_office", "office"),
+  // DSK-11 stays + schools (hotel_room is reached from the hotel lobby, not from the street)
+  entry("prop_bld_rental_row", "rental", { sign: "บ้านเช่า" }),
+  entry("prop_bld_hotel", "hotel", { sign: "โรงแรม" }),
+  entry("prop_bld_school", "school", { sign: "โรงเรียน" }),
+  entry("prop_bld_university", "university", { sign: "มหาวิทยาลัย" }),
 ];
 
 const BY_BUILDING = new Map(BUILDING_INTERIORS.map((b) => [b.building, b]));
