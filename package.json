@@ -21,7 +21,8 @@
     "init": "tsx src/cli.ts init",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test/tsconfig.json --noEmit",
     "test": "vitest run",
-    "smoke:cli": "node scripts/smoke-cli.mjs"
+    "smoke:cli": "node scripts/smoke-cli.mjs",
+    "smoke": "node scripts/smoke-cli.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -40,5 +41,25 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saladin2020/easyinterior.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Saladin2020/easyinterior/issues"
+  },
+  "homepage": "https://github.com/Saladin2020/easyinterior#readme",
+  "keywords": [
+    "easy-suite",
+    "pixel-art",
+    "pixijs",
+    "godot",
+    "procedural",
+    "interior",
+    "thai",
+    "mcp",
+    "typescript",
+    "gamedev"
+  ]
 }
