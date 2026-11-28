@@ -48,6 +48,39 @@ node dist/cli.js init --workspace /abs/path/to/easyscene-workspace
 
 `--export` is a comma list: `png,parts,scene,pixi,godot` (or `all`).
 
+## Room layout and output format (DSK-10)
+
+Rooms are painted in a cheated one-point perspective so 48 px characters stand
+*inside* the room: a ceiling edge, a back wall with cornice / dado / skirting,
+two interior side walls, a floor plane with visible depth, furniture boxed in
+3D on the floor with contact shadows, a framed door (casing, transom,
+threshold, daylight spill) and room-type lights (tubes, pendants, bulbs, fans).
+Geometry lives in `src/lib/theme.ts` (`ROOM_H` 272, `FEET_Y` 224, floor back
+edge `FLOOR_BACK` 196 → front `FLOOR_FRONT` 238, vanishing point
+`VP_X/VP_Y` 240/120, side walls `SIDE_W` 20, door opening 30×54).
+
+What stayed the same (room definitions from DSK-11 and other tools keep working):
+
+- `RoomType`, `ROOM_INFO`, the building catalog, part ids (`prop_int_<type>`,
+  `prop_int_<type>_counter`) and scene ids (`int_<type>`, `int_<type>_s<seed>`).
+- Room size (`size`, default 480×224) and the wall part (same size, back layer, at the scene origin).
+- `seller.y` = `size.height` (the feet line, 224); `door.x/w/side` as before.
+
+What is new or changed (all additive):
+
+| Field | Meaning |
+| --- | --- |
+| `InteriorDoc.floorPart` | Front-layer **floor apron** part `prop_int_<type>_floor`, `width × 48`, fully opaque. It paints the floor's front edge and the dark under-floor over the street tiles that stay underneath for collision. Scene prop at `{x: 0, y: size.height + 48}` (bottom anchored); Pixi prop at `y: size.height`, layer `front`, listed before the counter. Godot: `FloorApron` sprite, `z_index 1`. |
+| `DoorMeta.top` | y of the door opening's top edge (142; the 54 px opening runs from `top` down to the back edge of the floor at 196, so a 48 px character fits through it). Optional; consumers that ignore it are unaffected. |
+| `GeneratedInterior.floor / floorNight` | The apron images (day / night). |
+| Counter part height | `info.h + 6` (+14 for glass-screen counters: bank, post, district, police). |
+| `counterTop` | 10 (24 for glass-screen counters): px from the counter part's top to its work surface. |
+
+A new room type only needs a `ROOM_INFO` entry and a furniture plan in
+`planFor` (`src/lib/generate.ts`); the shell, door, lights, apron and night
+version come for free. Keep furniture in 48 px character scale (a counter is
+~30 px tall, a door 54 px).
+
 ## MCP
 
 `list_types`, `catalog`, `generate_interior`. Stdio or `--http --port 8999`.
